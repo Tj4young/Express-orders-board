@@ -285,6 +285,10 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
                 <strong>Lost</strong>
                 <span>Competitor filled report</span>
               </button>
+              <Link className="hero-tile" href={`/${office}/zip`} data-testid="zip-tab-link">
+                <strong>ZipRecruiter</strong>
+                <span>{info.short} applicants</span>
+              </Link>
               {office === "mesa" && (
                 <Link className="hero-tile" href="/iec">
                   <strong>IEC</strong>

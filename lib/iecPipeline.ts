@@ -117,7 +117,7 @@ export function upsertPipelinePerson(
   state: PipelineState,
   input: PipelinePersonInput,
   clock: Clock,
-  extras: Partial<Pick<PipelinePerson, "source" | "status">> = {},
+  extras: Partial<Pick<PipelinePerson, "source" | "status" | "doNotAutoText">> = {},
 ): { state: PipelineState; person: PipelinePerson; created: boolean } {
   const existing = state.people.find((person) => person.phone === input.phone);
   const now = clock.now.toISOString();
@@ -132,6 +132,7 @@ export function upsertPipelinePerson(
       source: extras.source || input.source || existing.source,
       dateSpokenTo: input.dateSpokenTo || existing.dateSpokenTo,
       notes: input.notes || existing.notes,
+      doNotAutoText: extras.doNotAutoText ?? existing.doNotAutoText,
       updatedAt: now,
       history: pushHistory(existing, clock, "Pipeline record updated."),
     };
@@ -145,6 +146,7 @@ export function upsertPipelinePerson(
     id: clock.id(),
     ...input,
     source: extras.source || input.source,
+    doNotAutoText: extras.doNotAutoText === true,
     status: extras.status ?? "active",
     linkedCandidateId: null,
     lastTextedAt: null,
@@ -289,6 +291,7 @@ export function normalizePipelineState(raw: unknown): PipelineState {
           source: typeof row.source === "string" ? row.source : "staff",
           dateSpokenTo: typeof row.dateSpokenTo === "string" ? row.dateSpokenTo : "",
           notes: typeof row.notes === "string" ? row.notes : "",
+          doNotAutoText: row.doNotAutoText === true,
           status: STATUSES.includes(row.status as PipelineStatus) ? (row.status as PipelineStatus) : "active",
           linkedCandidateId: typeof row.linkedCandidateId === "string" ? row.linkedCandidateId : null,
           lastTextedAt: typeof row.lastTextedAt === "string" ? row.lastTextedAt : null,

@@ -1,0 +1,85 @@
+.zip-panel { display: flex; flex-direction: column; gap: 12px; }
+.zip-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+.zip-toolbar .field { min-width: min(100%, 160px); flex: 1 1 140px; }
+.zip-toolbar .saved-search { flex: 1 1 180px; }
+.zip-count { margin: 0; color: var(--slate); font-weight: 650; }
+.zip-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.zip-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.zip-card header strong { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.zip-meta { margin: 0; color: var(--slate); font-weight: 650; }
+.zip-phone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.zip-phone {
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--express-dark);
+  text-decoration: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.zip-copy { min-height: 44px; padding-inline: 12px; }
+.zip-profile { font-weight: 800; }
+.zip-flag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 800;
+  font-size: 0.78rem;
+  background: #fff4d6;
+  color: #8a5a00;
+}
+.zip-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 800;
+  font-size: 0.78rem;
+  background: #eef3f7;
+  color: var(--slate);
+}
+.zip-status.is-new { background: #e8f3fb; color: var(--express-dark); }
+.zip-status.is-moved { background: #e8f7ee; color: var(--good); }
+.zip-status.is-fit { background: #fff1e8; color: var(--aging); }
+.zip-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.zip-actions .btn { min-height: 44px; }
+.zip-locked {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .zip-toolbar .field { flex: 1 1 100%; }
+  .zip-actions .btn { flex: 1 1 calc(50% - 8px); }
+}
