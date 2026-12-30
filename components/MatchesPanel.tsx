@@ -13,12 +13,14 @@ import {
   type MatchListView,
   type MatchPerson,
 } from "@/lib/matches";
-import type { Order } from "@/lib/types";
+import { OFFICES } from "@/lib/offices";
+import type { OfficeId, Order } from "@/lib/types";
 
 const PASSCODE_KEY = "express-orders-passcode";
 
 type Props = {
   order: Order;
+  office: OfficeId;
   open: boolean;
   onClose: () => void;
 };
@@ -48,7 +50,7 @@ function prettyTime(iso: string | null): string {
   }).format(new Date(iso));
 }
 
-export function MatchesPanel({ order, open, onClose }: Props) {
+export function MatchesPanel({ order, office, open, onClose }: Props) {
   const [list, setList] = useState<MatchListView | null>(null);
   const [tab, setTab] = useState<MatchBucket>("no_reply");
   const [error, setError] = useState("");
@@ -59,15 +61,17 @@ export function MatchesPanel({ order, open, onClose }: Props) {
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
+    if (order.office !== office) throw new Error("That match list belongs to the other office.");
     const response = await fetch(`/api/matches?orderId=${encodeURIComponent(order.id)}`, {
       headers: { "x-team-passcode": passcode() },
       cache: "no-store",
     });
     const body = (await response.json().catch(() => ({}))) as { error?: string; list?: MatchListView | null };
     if (!response.ok) throw new Error(body.error || "The match list didn't load.");
+    if (body.list && body.list.office !== office) throw new Error("That match list belongs to the other office.");
     setList(body.list ?? null);
     if (body.list) {
-      const city = order.office === "tempe" ? "Tempe" : "Mesa";
+      const city = office === "tempe" ? "Tempe" : "Mesa";
       setDraft((current) =>
         current
           ? current
@@ -79,10 +83,14 @@ export function MatchesPanel({ order, open, onClose }: Props) {
             }).replace("Hi there", "{Hi first|Hi there}"),
       );
     }
-  }, [order.id, order.office, order.payRate, order.position]);
+  }, [office, order.id, order.office, order.payRate, order.position]);
 
   useEffect(() => {
     if (!open) return;
+    if (order.office !== office) {
+      onClose();
+      return;
+    }
     setError("");
     void load().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "The match list didn't load."));
     const timer = window.setInterval(() => {
@@ -100,7 +108,7 @@ export function MatchesPanel({ order, open, onClose }: Props) {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [open, load, onClose]);
+  }, [open, load, onClose, office, order.office]);
 
   const grouped = useMemo(() => {
     const buckets: Record<MatchBucket, MatchPerson[]> = {
@@ -172,7 +180,7 @@ export function MatchesPanel({ order, open, onClose }: Props) {
     }
   }
 
-  if (!open) return null;
+  if (!open || order.office !== office) return null;
 
   const rows = grouped[tab];
   const noReplyPhones = grouped.no_reply.filter((person) => !person.textedAt).map((person) => person.phone);
@@ -183,7 +191,7 @@ export function MatchesPanel({ order, open, onClose }: Props) {
       <aside className="matches-drawer is-open" role="dialog" aria-modal="true" aria-label={`Matches for ${order.position}`} data-testid="matches-panel">
         <div className="matches-head">
           <div>
-            <p className="eyebrow">Match list</p>
+            <p className="eyebrow">{OFFICES[office].name} matches</p>
             <h2>
               {order.position} · {order.client}
             </h2>
@@ -317,7 +325,7 @@ export function MatchesPanel({ order, open, onClose }: Props) {
             <p className="eyebrow">Confirm text</p>
             <h2>{confirm.title}</h2>
             <p className="hint">
-              {confirm.phones.length} {confirm.phones.length === 1 ? "person" : "people"} · {order.office === "tempe" ? "Tempe" : "Mesa"} Whippy
+              {confirm.phones.length} {confirm.phones.length === 1 ? "person" : "people"} · {office === "tempe" ? "Tempe" : "Mesa"} Whippy
               channel
             </p>
             <p className="matches-preview" data-testid="matches-preview">

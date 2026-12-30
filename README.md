@@ -62,6 +62,7 @@ Replace `your-site` with the address Vercel gave you.
 
 | Who | Bookmark |
 | --- | --- |
+| Office picker | `https://your-site.vercel.app/` |
 | Tempe laptops and phones | `https://your-site.vercel.app/tempe` |
 | Mesa laptops and phones | `https://your-site.vercel.app/mesa` |
 | The office TV | `https://your-site.vercel.app/battle` |
@@ -73,7 +74,7 @@ On the TV, open the Battle page, tap the browser’s full-screen control, and le
 
 ## How the desks use it
 
-1. Open the Tempe or Mesa page.
+1. Open the board. Use the **Tempe | Mesa** toggle next to the logo. Each office only shows its own orders, stats, wins, lost jobs, and Battle TV. IEC and texting stay on Mesa. The device remembers the last office. Each office starts on a photo screen. Tap **Open orders**, **Filled and saved jobs**, or **Lost** to pull the work up. Close the panel to return to the photo.
 2. Tap **Unlock** and enter the team passcode. That browser remembers it until someone taps **Lock**.
 3. Tap **+ Add order**. Fill in office, client, position, pay, shift, openings, how many are already filled, who opened it, date opened, and notes. **Upload logo** adds the client's logo from a PNG, JPG, WebP, SVG, or a phone photo. The phone photo is shrunk on the device before it is saved. **Replace logo** or **Remove** changes it later. If there is no logo, the card shows the client's initials. No extra storage setup is required. The picture is saved with the order.
 4. On the card, tap **+1 Filled** each time a person is placed. A list of names comes up. Tap who placed that person. The person who opened the order is the big blue button at the top. Every screen, including the Battle TV, gets confetti and a line such as `🎉 Ivonne placed a Machine Operator at State Seal! 2 of 5 filled`. If you tap once too many, tap **Undo**. Undo removes the latest placement and that person's credit. Undo does not celebrate.
@@ -83,7 +84,7 @@ On the TV, open the Battle page, tap the browser’s full-screen control, and le
    - The filled date is stamped automatically.
    - The order leaves the active board and shows up under Wins. It is saved, not deleted. The fill history stays with that order.
 7. **Filled / Saved jobs**, on the Tempe page and the Mesa page, lists that office's finished orders and its competitor-filled orders. Search by client or position. **Reopen** puts a fresh copy back on the board: same office, client, position, pay, shift, notes, logo, recruiter, and number of openings, with filled reset to 0 and today's date. The original stays where it was: a win stays on Wins, and a competitor pull stays marked competitor filled. Heads already counted on the Battle page stay counted once. Filling the new copy counts only the new placements. Wins has the same **Reopen** button. It asks for the team passcode, the same way adding and editing do.
-8. **Open orders** is the tab on the left edge of the Tempe and Mesa pages, on a laptop or a phone. It lists every open order: logo, client, position, how many are filled, and which office. Tap one to jump to that card. An order from the other office opens that office's board. Competitor-filled orders are not in that list.
+8. **Open orders** lists every open order: logo, client, position, how many are filled, and which office. Tap one to jump to that card. An order from the other office opens that office's board. Competitor-filled orders are not in that list. Cards stay compact until you tap **Details**.
 9. Editing the filled count up celebrates once for that save, even if the number jumps by more than one. Editing it down does not celebrate.
 10. Orders that have been open **14 days or more** get an **Aging** badge.
 11. Use the filters for recruiter and shift. Sort by oldest or by most openings.
@@ -156,6 +157,6 @@ npm run dev
 
 Matchin' Mike (Tempe) and Mesa Mike (Mesa) can push each open order's top candidates to `POST /api/matches` with `Authorization: Bearer <MATCHES_PUSH_TOKEN>`. Q4 stays the master candidate record. The board only keeps that order's current shortlist, replies, and texted status.
 
-Staff unlock Tempe or Mesa, then tap **Matches** on a card. Phones stay hidden until the team passcode is entered. From the panel they can text one person or every no-reply, using the office Whippy channel. Tempe needs `WHIPPY_TEMPE_API_KEY` and `WHIPPY_TEMPE_CHANNEL_ID`. Mesa keeps the existing `WHIPPY_API_KEY` and `WHIPPY_CHANNEL_ID`. Texts follow `TEXTING_MODE` (`off`, `test`, or `live`) or the IEC texting flags, and they wait until 8 AM–9 PM Arizona time.
+Staff unlock the current office with the team passcode, then tap **Matches** on that office's card. The button and the candidate list stay hidden until the board is unlocked. Tempe only shows Tempe matches, and Mesa only shows Mesa matches. From the panel they can text one person or every no-reply, using that office's Whippy channel. Tempe needs `WHIPPY_TEMPE_API_KEY` and `WHIPPY_TEMPE_CHANNEL_ID`. Mesa keeps the existing `WHIPPY_API_KEY` and `WHIPPY_CHANNEL_ID`. Texts follow `TEXTING_MODE` (`off`, `test`, or `live`) or the IEC texting flags, and they wait until 8 AM–9 PM Arizona time.
 
 A candidate who replies STOP is marked do-not-text for every later send, including IEC.

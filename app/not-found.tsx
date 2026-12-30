@@ -7,6 +7,8 @@ export default function NotFound() {
       <h1>That page isn&apos;t on the board</h1>
       <p className="lede">Head back to an office board or the Battle TV.</p>
       <p>
+        <Link href="/">Office picker</Link>
+        {" · "}
         <Link href="/tempe">Express Tempe</Link>
         {" · "}
         <Link href="/mesa">Express Mesa</Link>

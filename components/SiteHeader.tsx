@@ -5,28 +5,30 @@ import Link from "next/link";
 
 import { IconLock, IconSound } from "./icons";
 import { useBoard } from "./BoardProvider";
+import { useOffice } from "./OfficeProvider";
+import { OfficeToggle } from "./OfficeToggle";
 
-export type NavKey = "tempe" | "mesa" | "battle" | "wins" | "lost" | "iec";
-
-const LINKS: { href: string; key: NavKey; label: string }[] = [
-  { href: "/tempe", key: "tempe", label: "Tempe" },
-  { href: "/mesa", key: "mesa", label: "Mesa" },
-  { href: "/battle", key: "battle", label: "Battle TV" },
-  { href: "/wins", key: "wins", label: "Wins" },
-  { href: "/lost", key: "lost", label: "Lost" },
-  { href: "/iec", key: "iec", label: "IEC" },
-];
+export type NavKey = "home" | "tempe" | "mesa" | "battle" | "wins" | "lost" | "iec";
 
 export function SiteHeader({ active }: { active: NavKey }) {
   const { unlocked, lock, openUnlock, soundOn, setSoundOn, online, loading } = useBoard();
+  const { office } = useOffice();
+  const glass = active === "home" || active === "tempe" || active === "mesa" || active === "battle" || active === "wins" || active === "lost" || active === "iec";
+  const links: { href: string; key: NavKey; label: string }[] = [
+    { href: `/${office}`, key: office, label: "Board" },
+    { href: "/battle", key: "battle", label: "Battle TV" },
+    { href: "/wins", key: "wins", label: "Wins" },
+    { href: "/lost", key: "lost", label: "Lost" },
+    ...(office === "mesa" ? [{ href: "/iec", key: "iec" as const, label: "IEC" }] : []),
+  ];
 
   return (
-    <header className="site-header">
+    <header className={`site-header${glass ? " is-glass" : ""}`}>
       <a className="skip" href="#content">
         Skip to the board
       </a>
       <div className="header-inner">
-        <Link href="/tempe" className="wordmark">
+        <Link href={`/${office}`} className="wordmark">
           <Image
             src="/express-logo.png"
             alt="Express Employment Professionals"
@@ -35,12 +37,9 @@ export function SiteHeader({ active }: { active: NavKey }) {
             priority
           />
         </Link>
-        <p className="header-title">
-          Open Orders
-          <span>Tempe · Mesa</span>
-        </p>
+        <OfficeToggle />
         <nav className="nav" aria-label="Boards">
-          {LINKS.map((link) => (
+          {links.map((link) => (
             <Link key={link.key} href={link.href} aria-current={link.key === active ? "page" : undefined}>
               {link.label}
             </Link>
