@@ -80,6 +80,7 @@ export type IecCandidateView = {
   iecInterviewTime: string | null;
   confirmationStatus: string;
   outcome: string;
+  stage: string;
   hireDetails: Record<string, unknown> | null;
   notes: string;
 };
@@ -88,9 +89,11 @@ export type IecAdapter = {
   listCandidates: (filters?: {
     office?: string;
     iecDate?: string;
+    stage?: string;
     query?: string;
     confirmationStatus?: string;
   }) => Promise<IecCandidateView[]>;
+  upcomingInterviewDays: (fromIsoDate: string, count?: number) => string[];
   getInfo: () => Promise<Record<string, unknown>>;
   createCandidate: (body: unknown) => Promise<IecCandidateView>;
   updateCandidate: (id: string, body: unknown) => Promise<IecCandidateView>;

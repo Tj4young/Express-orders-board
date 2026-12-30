@@ -4,7 +4,7 @@ export function buildSystemPrompt(now: Date, iecAvailable: boolean): string {
   const today = formatPhoenixISODate(now);
   const stamp = formatPrettyDateTime(now.toISOString());
   const iecLine = iecAvailable
-    ? "IEC interview tools are available. Use them for candidate lists, confirmations, and IEC info."
+    ? "IEC interview tools are available. Use them for candidates by stage, office, or interview date, upcoming interviews and confirmations, and IEC info. Never send texts."
     : "IEC interview tools are not on this site yet. If asked about IEC candidates, say that tracker is not available yet.";
 
   return [

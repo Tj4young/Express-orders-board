@@ -205,9 +205,13 @@ test("IEC writes use the adapter only after confirmation", async () => {
         iecInterviewTime: "10:00",
         confirmationStatus: item.confirmationStatus,
         outcome: "pending",
+        stage: item.confirmationStatus === "confirmed" ? "confirmed" : "iec_scheduled",
         hireDetails: null,
         notes: "",
       }));
+    },
+    upcomingInterviewDays() {
+      return ["2026-12-31"];
     },
     async getInfo() {
       return { dressCode: "Business casual" };
@@ -242,7 +246,10 @@ test("IEC writes use the adapter only after confirmation", async () => {
         lastName: "Chen",
         phone: "4805550101",
         office: "mesa",
+        positionType: "admissions",
         recruiter: "Alex",
+        iecInterviewDate: "2026-12-31",
+        iecInterviewTime: "10:00",
       }),
     );
     assert.equal(candidates.length, 0);
@@ -258,6 +265,95 @@ test("IEC writes use the adapter only after confirmation", async () => {
     await executeConfirmedWrite(runtime, confirm);
     assert.equal(candidates[0]?.confirmationStatus, "confirmed");
   });
+});
+
+test("merged IEC libs can list by stage, office, and date, and writes stay unsent", async () => {
+  const { createIecFileRepository, resetIecRepositoryForTests } = await import("./iecStore");
+  const { loadIecAdapter } = await import("./assistant/iec");
+  const dir = await mkdtemp(path.join(tmpdir(), "express-assistant-iec-"));
+  process.env.IEC_FILE = path.join(dir, "iec.json");
+  process.env.IEC_INFO_FILE = path.join(dir, "iec-info.json");
+  resetIecRepositoryForTests();
+  try {
+    await withRuntime(async (runtime) => {
+      const iec = await loadIecAdapter();
+      assert.ok(iec);
+      runtime.iec = iec;
+      const pending = await proposeWrite(
+        runtime,
+        "propose_add_iec_candidate",
+        JSON.stringify({
+          firstName: "Riley",
+          lastName: "Chen",
+          phone: "4805550101",
+          office: "mesa",
+          positionType: "admissions",
+          recruiter: "Alex",
+          iecInterviewDate: "2026-12-31",
+          iecInterviewTime: "10:00",
+        }),
+      );
+      const listedBefore = (await runReadTool(
+        runtime,
+        "list_iec_candidates",
+        JSON.stringify({ office: "mesa", iecDate: "2026-12-31" }),
+      )) as { count: number };
+      assert.equal(listedBefore.count, 0);
+      await executeConfirmedWrite(runtime, pending);
+
+      const byDate = (await runReadTool(
+        runtime,
+        "list_iec_candidates",
+        JSON.stringify({ office: "mesa", iecDate: "2026-12-31", stage: "iec_scheduled" }),
+      )) as { count: number; candidates: Array<{ name: string; confirmationStatus: string }> };
+      assert.equal(byDate.count, 1);
+      assert.equal(byDate.candidates[0]?.name, "Riley Chen");
+
+      const upcoming = (await runReadTool(runtime, "get_upcoming_iec_interviews", JSON.stringify({ office: "mesa" }))) as {
+        interviews: Array<{ date: string; pending: Array<{ name: string }> }>;
+      };
+      assert.equal(upcoming.interviews.some((day) => day.date === "2026-12-31" && day.pending[0]?.name === "Riley Chen"), true);
+
+      const info = (await runReadTool(runtime, "get_iec_info", "{}")) as { dressCode?: string };
+      assert.match(String(info.dressCode ?? ""), /casual/i);
+
+      const confirm = await proposeWrite(
+        runtime,
+        "propose_update_iec_confirmation",
+        JSON.stringify({ name: "Riley Chen", confirmationStatus: "confirmed" }),
+      );
+      await executeConfirmedWrite(runtime, confirm);
+      const confirmed = (await runReadTool(
+        runtime,
+        "list_iec_candidates",
+        JSON.stringify({ confirmationStatus: "confirmed", stage: "confirmed" }),
+      )) as { count: number };
+      assert.equal(confirmed.count, 1);
+
+      const outcome = await proposeWrite(
+        runtime,
+        "propose_set_iec_outcome",
+        JSON.stringify({
+          name: "Riley Chen",
+          outcome: "hired",
+          hireDetails: { startDate: "2027-01-05", startTime: "08:00", payRate: "$18/hr" },
+        }),
+      );
+      await executeConfirmedWrite(runtime, outcome);
+
+      const repo = createIecFileRepository(process.env.IEC_FILE as string);
+      const saved = (await repo.read()).candidates[0];
+      assert.equal(saved?.outcome, "hired");
+      assert.equal(saved?.hireDetails?.startDate, "2027-01-05");
+      assert.equal(saved?.messages.iecConfirmation.status, "not_sent");
+      assert.equal(saved?.messages.hireConfirmation.status, "not_sent");
+    });
+  } finally {
+    resetIecRepositoryForTests();
+    delete process.env.IEC_FILE;
+    delete process.env.IEC_INFO_FILE;
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("a mocked model can answer from tools and a write still waits for the card", async () => {

@@ -14,6 +14,7 @@ import {
   phoenixDayFromInstant,
 } from "../time";
 import type { BoardState, OfficeId, Order, Recruiter } from "../types";
+import { parseCandidateInput } from "../iec";
 import { loadIecAdapter } from "./iec";
 import type { IecAdapter, IecCandidateView, PendingWrite, ToolDefinition } from "./types";
 
@@ -213,14 +214,44 @@ export function assistantTools(iecAvailable: boolean): ToolDefinition[] {
       type: "function",
       function: {
         name: "list_iec_candidates",
-        description: "List IEC candidates. Filter by office, IEC interview date, confirmation, or name.",
+        description: "List IEC candidates. Filter by stage, office, IEC interview date, confirmation, or name.",
         parameters: {
           type: "object",
           properties: {
             office: officeParam(),
             iecDate: { type: "string", description: "YYYY-MM-DD of the IEC interview." },
+            stage: {
+              type: "string",
+              enum: [
+                "express_scheduled",
+                "iec_scheduled",
+                "confirmed",
+                "not_confirmed",
+                "hired",
+                "not_selected",
+                "no_show",
+                "withdrew",
+                "start_confirmed",
+                "all",
+              ],
+            },
             confirmationStatus: { type: "string", enum: ["pending", "confirmed", "declined"] },
             query: { type: "string" },
+          },
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "get_upcoming_iec_interviews",
+        description:
+          "Upcoming IEC interview days and who is confirmed, pending, or declined for those interviews.",
+        parameters: {
+          type: "object",
+          properties: {
+            office: officeParam(),
+            iecDate: { type: "string", description: "Optional YYYY-MM-DD. Defaults to upcoming IEC days." },
           },
         },
       },
@@ -288,7 +319,19 @@ export function assistantTools(iecAvailable: boolean): ToolDefinition[] {
             candidateId: { type: "string" },
             name: { type: "string" },
             outcome: { type: "string", enum: ["pending", "hired", "not_selected", "no_show", "withdrew"] },
-            hireDetails: { type: "object" },
+            hireDetails: {
+              type: "object",
+              properties: {
+                startDate: { type: "string" },
+                startTime: { type: "string" },
+                arriveBy: { type: "string" },
+                hours: { type: "string" },
+                startContact: { type: "string" },
+                reportToLocation: { type: "string" },
+                payRate: { type: "string" },
+                notes: { type: "string" },
+              },
+            },
           },
         },
       },
@@ -407,6 +450,7 @@ function publicCandidate(candidate: IecCandidateView, state: BoardState) {
     iecInterviewTime: candidate.iecInterviewTime,
     confirmationStatus: candidate.confirmationStatus,
     outcome: candidate.outcome,
+    stage: candidate.stage,
     hireDetails: candidate.hireDetails,
   };
 }
@@ -538,10 +582,32 @@ export async function runReadTool(
     const listed = await runtime.iec.listCandidates({
       office: office && office !== "all" ? office : undefined,
       iecDate: textArg(args, "iecDate") || undefined,
+      stage: textArg(args, "stage") || undefined,
       query: textArg(args, "query") || undefined,
       confirmationStatus: textArg(args, "confirmationStatus") || undefined,
     });
     return { count: listed.length, candidates: listed.map((item) => publicCandidate(item, state)) };
+  }
+
+  if (name === "get_upcoming_iec_interviews") {
+    if (!runtime.iec) throw new BoardError("IEC tools are not available on this site yet.");
+    const today = formatPhoenixISODate(runtime.now);
+    const requested = textArg(args, "iecDate");
+    const days = requested ? [requested] : runtime.iec.upcomingInterviewDays(today, 6);
+    const interviews = [];
+    for (const day of days) {
+      const listed = await runtime.iec.listCandidates({
+        office: office && office !== "all" ? office : undefined,
+        iecDate: day,
+      });
+      interviews.push({
+        date: day,
+        confirmed: listed.filter((item) => item.confirmationStatus === "confirmed").map((item) => publicCandidate(item, state)),
+        pending: listed.filter((item) => item.confirmationStatus === "pending").map((item) => publicCandidate(item, state)),
+        declined: listed.filter((item) => item.confirmationStatus === "declined").map((item) => publicCandidate(item, state)),
+      });
+    }
+    return { today, interviews };
   }
 
   if (name === "get_iec_info") {
@@ -710,37 +776,38 @@ export async function proposeWrite(
   if (name === "propose_add_iec_candidate") {
     if (!runtime.iec) throw new BoardError("IEC tools are not available on this site yet.");
     const recruiter = findRecruiter(state, textArg(args, "recruiter"));
-    const body = {
-      firstName: args.firstName,
-      lastName: args.lastName,
-      phone: args.phone,
-      email: args.email ?? "",
-      office: args.office,
-      positionType: args.positionType,
-      position: args.position ?? "",
-      payRate: args.payRate ?? "",
-      recruiterId: recruiter.id,
-      expressInterviewDate: args.expressInterviewDate ?? null,
-      expressInterviewTime: args.expressInterviewTime ?? null,
-      iecInterviewDate: args.iecInterviewDate ?? null,
-      iecInterviewTime: args.iecInterviewTime ?? null,
-      notes: args.notes ?? "",
-    };
-    const first = textArg(args, "firstName");
-    const last = textArg(args, "lastName");
-    if (!first || !last) throw new BoardError("Enter a first name and last name.");
+    const body = parseCandidateInput(
+      {
+        firstName: args.firstName,
+        lastName: args.lastName,
+        phone: args.phone,
+        email: args.email ?? "",
+        office: args.office,
+        positionType: args.positionType,
+        position: args.position ?? "",
+        payRate: args.payRate ?? "",
+        recruiterId: recruiter.id,
+        expressInterviewDate: args.expressInterviewDate ?? null,
+        expressInterviewTime: args.expressInterviewTime ?? null,
+        iecInterviewDate: args.iecInterviewDate ?? null,
+        iecInterviewTime: args.iecInterviewTime ?? null,
+        notes: args.notes ?? "",
+      },
+      state.recruiters,
+    );
     return pending(
       name,
-      body,
+      { ...body },
       "Add IEC candidate",
-      `Add ${first} ${last} to the IEC list.`,
+      `Add ${body.firstName} ${body.lastName} to the IEC list.`,
       [
-        `Name: ${first} ${last}`,
-        `Phone: ${textArg(args, "phone")}`,
-        `Office: ${textArg(args, "office")}`,
+        `Name: ${body.firstName} ${body.lastName}`,
+        `Phone: ${body.phone}`,
+        `Office: ${body.office}`,
+        `Position: ${body.position}`,
         `Recruiter: ${recruiter.name}`,
-        textArg(args, "iecInterviewDate")
-          ? `IEC interview: ${textArg(args, "iecInterviewDate")} ${textArg(args, "iecInterviewTime")}`.trim()
+        body.iecInterviewDate
+          ? `IEC interview: ${body.iecInterviewDate} ${body.iecInterviewTime ?? ""}`.trim()
           : "IEC interview: not set",
         "This does not send a text.",
       ],
@@ -846,7 +913,9 @@ export function toolStatusLabel(name: string): string {
   if (name === "get_wins") return "Checking wins and saved jobs…";
   if (name === "get_lost_report") return "Checking lost orders…";
   if (name === "list_recruiters") return "Checking the recruiter list…";
-  if (name.startsWith("list_iec") || name.startsWith("get_iec")) return "Checking IEC…";
+  if (name.startsWith("list_iec") || name.startsWith("get_iec") || name.startsWith("get_upcoming_iec")) {
+    return "Checking IEC…";
+  }
   if (isWriteTool(name)) return "Preparing a confirmation…";
   return "Looking that up…";
 }

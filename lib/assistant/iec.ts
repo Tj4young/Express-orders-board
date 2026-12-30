@@ -1,94 +1,89 @@
+import {
+  candidateStage,
+  matchesSearch,
+  parseCandidateInput,
+  upcomingIecInterviewDays,
+} from "../iec";
+import { readIecInfo } from "../iecInfoStore";
+import { getIecRepository } from "../iecStore";
+import { getRepository } from "../store";
+import type { IecCandidate, IecStage } from "../iecTypes";
 import type { IecAdapter, IecCandidateView } from "./types";
 
-async function optionalImport(specifier: string): Promise<Record<string, unknown> | null> {
-  try {
-    return (await import(specifier)) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
+const STAGES: IecStage[] = [
+  "express_scheduled",
+  "iec_scheduled",
+  "confirmed",
+  "not_confirmed",
+  "hired",
+  "not_selected",
+  "no_show",
+  "withdrew",
+  "start_confirmed",
+];
 
-function asCandidate(value: unknown): IecCandidateView | null {
-  if (!value || typeof value !== "object") return null;
-  const row = value as Record<string, unknown>;
-  if (typeof row.id !== "string" || typeof row.firstName !== "string") return null;
+function asView(candidate: IecCandidate): IecCandidateView {
   return {
-    id: row.id,
-    firstName: row.firstName,
-    lastName: typeof row.lastName === "string" ? row.lastName : "",
-    phone: typeof row.phone === "string" ? row.phone : "",
-    email: typeof row.email === "string" ? row.email : "",
-    office: typeof row.office === "string" ? row.office : "",
-    positionType: typeof row.positionType === "string" ? row.positionType : "",
-    position: typeof row.position === "string" ? row.position : "",
-    payRate: typeof row.payRate === "string" ? row.payRate : "",
-    recruiterId: typeof row.recruiterId === "string" ? row.recruiterId : "",
-    expressInterviewDate: typeof row.expressInterviewDate === "string" ? row.expressInterviewDate : null,
-    expressInterviewTime: typeof row.expressInterviewTime === "string" ? row.expressInterviewTime : null,
-    iecInterviewDate: typeof row.iecInterviewDate === "string" ? row.iecInterviewDate : null,
-    iecInterviewTime: typeof row.iecInterviewTime === "string" ? row.iecInterviewTime : null,
-    confirmationStatus: typeof row.confirmationStatus === "string" ? row.confirmationStatus : "pending",
-    outcome: typeof row.outcome === "string" ? row.outcome : "pending",
-    hireDetails: row.hireDetails && typeof row.hireDetails === "object" ? (row.hireDetails as Record<string, unknown>) : null,
-    notes: typeof row.notes === "string" ? row.notes : "",
+    id: candidate.id,
+    firstName: candidate.firstName,
+    lastName: candidate.lastName,
+    phone: candidate.phone,
+    email: candidate.email,
+    office: candidate.office,
+    positionType: candidate.positionType,
+    position: candidate.position,
+    payRate: candidate.payRate,
+    recruiterId: candidate.recruiterId,
+    expressInterviewDate: candidate.expressInterviewDate,
+    expressInterviewTime: candidate.expressInterviewTime,
+    iecInterviewDate: candidate.iecInterviewDate,
+    iecInterviewTime: candidate.iecInterviewTime,
+    confirmationStatus: candidate.confirmationStatus,
+    outcome: candidate.outcome,
+    stage: candidateStage(candidate),
+    hireDetails: candidate.hireDetails,
+    notes: candidate.notes,
   };
-}
-
-function matchesQuery(candidate: IecCandidateView, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return true;
-  const haystack = `${candidate.firstName} ${candidate.lastName} ${candidate.phone} ${candidate.position}`.toLowerCase();
-  return haystack.includes(needle);
 }
 
 /**
- * Loads IEC helpers only when PR #14's libs exist.
- * Dynamic paths keep this file compiling on main before those modules land.
+ * IEC tools use the merged IEC store and info libs.
+ * Writes go through the repository so validation stays the same as the IEC page.
+ * This adapter never calls the texting helpers.
  */
 export async function loadIecAdapter(): Promise<IecAdapter | null> {
-  const storeId = ["..", "iecStore"].join("/");
-  const infoId = ["..", "iecInfoStore"].join("/");
-  const storeMod = await optionalImport(storeId);
-  const infoMod = await optionalImport(infoId);
-  if (!storeMod || typeof storeMod.getIecRepository !== "function") return null;
-
-  const getIecRepository = storeMod.getIecRepository as () => {
-    list: (filters?: Record<string, unknown>) => Promise<unknown[]>;
-    create: (body: unknown) => Promise<{ candidate: unknown }>;
-    update: (id: string, body: unknown) => Promise<{ candidate: unknown }>;
-  };
-
   return {
     async listCandidates(filters = {}) {
       const repo = getIecRepository();
+      const stage = STAGES.includes(filters.stage as IecStage) ? (filters.stage as IecStage) : undefined;
       const listed = await repo.list({
         office: filters.office === "tempe" || filters.office === "mesa" ? filters.office : undefined,
         iecDate: filters.iecDate,
+        stage,
       });
       return listed
-        .map(asCandidate)
-        .filter((item): item is IecCandidateView => Boolean(item))
-        .filter((item) => matchesQuery(item, filters.query ?? ""))
-        .filter((item) =>
-          filters.confirmationStatus ? item.confirmationStatus === filters.confirmationStatus : true,
-        );
+        .filter((candidate) => matchesSearch(candidate, filters.query ?? ""))
+        .filter((candidate) =>
+          filters.confirmationStatus ? candidate.confirmationStatus === filters.confirmationStatus : true,
+        )
+        .map(asView);
+    },
+    upcomingInterviewDays(fromIsoDate, count = 8) {
+      return upcomingIecInterviewDays(fromIsoDate, count);
     },
     async getInfo() {
-      if (!infoMod || typeof infoMod.readIecInfo !== "function") return {};
-      const info = await (infoMod.readIecInfo as () => Promise<unknown>)();
-      return info && typeof info === "object" ? (info as Record<string, unknown>) : {};
+      const info = await readIecInfo();
+      return { ...info };
     },
     async createCandidate(body) {
+      const recruiters = (await getRepository().read()).recruiters;
+      parseCandidateInput(body, recruiters);
       const created = await getIecRepository().create(body);
-      const candidate = asCandidate(created.candidate);
-      if (!candidate) throw new Error("The IEC candidate didn't save.");
-      return candidate;
+      return asView(created.candidate);
     },
     async updateCandidate(id, body) {
       const updated = await getIecRepository().update(id, body);
-      const candidate = asCandidate(updated.candidate);
-      if (!candidate) throw new Error("The IEC candidate didn't save.");
-      return candidate;
+      return asView(updated.candidate);
     },
   };
 }

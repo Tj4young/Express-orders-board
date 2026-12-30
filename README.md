@@ -67,6 +67,7 @@ Replace `your-site` with the address Vercel gave you.
 | The office TV | `https://your-site.vercel.app/battle` |
 | Wins / Hall of Fame | `https://your-site.vercel.app/wins` |
 | Lost orders | `https://your-site.vercel.app/lost` |
+| IEC interviews | `https://your-site.vercel.app/iec` |
 
 On the TV, open the Battle page, tap the browser’s full-screen control, and leave it there. That page is view-only. It never shows **+1 Filled** or **Add order**, even if someone unlocks another computer.
 
@@ -89,9 +90,15 @@ On the TV, open the Battle page, tap the browser’s full-screen control, and le
 12. **Recruiters** lets you rename someone or move them to the other office. You cannot remove a recruiter who still has orders or placements. Moving someone does not rewrite heads they already placed.
 13. **Sound off** is the default so a TV stays quiet. Tap **Sound on** on a laptop if you want a short chime with the confetti. Each browser remembers that choice. The browser may ignore sound until the page has been clicked.
 14. **Add example order** puts one clearly labeled sample on the board (`EXAMPLE — Demo Client`). It is optional, there can be only one, and it is not a real job. Delete it when you are done looking.
-15. **Team assistant** is the blue chat button at the bottom right, on every page except the Battle TV in full screen. Ask about open orders, fills, wins, or lost jobs. Suggested prompts are in the drawer. A change such as adding an order or recording a fill shows a confirmation card first. Tap **Confirm** only after the desk is unlocked with the team passcode. The assistant cannot delete orders, send texts, or change the site. If the chat says it is not configured yet, add `XAI_API_KEY` in Vercel and redeploy.
+15. **Team assistant** is the blue chat button at the bottom right, on every page except the Battle TV in full screen. Ask about open orders, fills, wins, lost jobs, or IEC interviews. Suggested prompts are in the drawer. A change such as adding an order, recording a fill, or updating an IEC candidate shows a confirmation card first. Tap **Confirm** only after the desk is unlocked with the team passcode. The assistant cannot delete orders, send texts, or change the site. If the chat says it is not configured yet, add `XAI_API_KEY` in Vercel and redeploy.
 
 Changes show up for everyone within a few seconds. You do not need to refresh.
+
+## IEC interview tracker
+
+The **IEC** page tracks International Education Corporation candidates for Tempe and Mesa. IEC interviews only on Tuesday, Thursday, and Friday. Add a candidate with the team passcode, then update confirmation, outcome, and hire start details on the same page. The **IEC info** tab holds the interview address, contacts, pay, and start details the texts use.
+
+Texting stays off until `IEC_TEXTING_ENABLED=true`. Also set `WHIPPY_API_KEY`, `WHIPPY_CHANNEL_ID`, and `CRON_SECRET`. Optional `IEC_TEST_PHONE` redirects every send to that number. Register the Whippy webhook at `/api/iec/whippy-webhook` (signature, or `?secret=` matching `WHIPPY_WEBHOOK_SECRET`). Vercel Cron calls `/api/iec/cron` at 6:30 AM, 8:00 AM, and 9:00 AM Arizona time.
 
 ## How the scoreboard works
 
