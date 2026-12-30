@@ -102,7 +102,11 @@ export function groupUpcomingClasses(
   ).filter((session) => Boolean(session.date && session.date >= today));
 }
 
-export function groupInterviewSessions(candidates: IecCandidate[], today: string): InterviewSession[] {
+export function groupInterviewSessions(
+  candidates: IecCandidate[],
+  today: string,
+  options: { newestFirst?: boolean } = {},
+): InterviewSession[] {
   const groups = new Map<string, InterviewSession>();
   for (const candidate of candidates) {
     const stamp = interviewStamp(candidate);
@@ -126,8 +130,12 @@ export function groupInterviewSessions(candidates: IecCandidate[], today: string
       if (!a.date && b.date) return 1;
       if (a.date && !b.date) return -1;
       const date = (a.date ?? "").localeCompare(b.date ?? "");
-      if (date !== 0) return a.upcoming === b.upcoming ? date : a.upcoming ? -1 : 1;
-      return (a.time ?? "").localeCompare(b.time ?? "");
+      if (date !== 0) {
+        if (a.upcoming !== b.upcoming) return a.upcoming ? -1 : 1;
+        return options.newestFirst ? -date : date;
+      }
+      const time = (a.time ?? "").localeCompare(b.time ?? "");
+      return options.newestFirst ? -time : time;
     });
 }
 

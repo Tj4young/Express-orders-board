@@ -39,7 +39,7 @@ export function IecInterviewsTable({
   onOpen: (id: string) => void;
   onPatch: (id: string, body: Record<string, unknown>) => Promise<void>;
 }) {
-  const sessions = useMemo(() => groupInterviewSessions(candidates, today), [candidates, today]);
+  const sessions = useMemo(() => groupInterviewSessions(candidates, today, { newestFirst: true }), [candidates, today]);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
 
   if (candidates.length === 0) {

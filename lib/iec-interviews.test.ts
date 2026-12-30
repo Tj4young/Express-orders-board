@@ -15,6 +15,7 @@ import {
   sessionTitle,
 } from "./iecInterviews";
 import { matchesSearch, paginateCandidates, parseListFilters } from "./iec";
+import { officeFromPath } from "./officeMemory";
 import { personSubmitReady } from "./personIdentity";
 import { previewAssistantPipelineImport } from "./iecImport";
 
@@ -123,6 +124,16 @@ test("upcoming classes keep today and future dates, grouped soonest first, and h
   assert.equal(upcomingPage.candidates.some((row) => row.firstName === "Past"), false);
   assert.deepEqual(parseListFilters(new URLSearchParams("window=upcoming")).window, "upcoming");
   assert.deepEqual(parseListFilters(new URLSearchParams("window=history")).window, "history");
+});
+
+test("IEC history paths stay on Mesa and newest past classes sort first", () => {
+  assert.equal(officeFromPath("/iec"), "mesa");
+  assert.equal(officeFromPath("/iec/history"), "mesa");
+  const older = candidate({ firstName: "Older", phone: "4805550181", iecInterviewDate: "2026-12-22", iecInterviewTime: "14:00" });
+  const newer = candidate({ firstName: "Newer", phone: "4805550182", iecInterviewDate: "2026-12-29", iecInterviewTime: "10:00" });
+  const sessions = groupInterviewSessions([older, newer], "2026-12-30", { newestFirst: true });
+  assert.equal(sessions[0]?.date, "2026-12-29");
+  assert.equal(sessions[1]?.date, "2026-12-22");
 });
 
 test("name search does not treat leftover digits as a phone match", () => {

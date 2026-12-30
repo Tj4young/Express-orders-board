@@ -26,6 +26,6 @@ export function writeStoredOffice(office: OfficeId) {
 export function officeFromPath(pathname: string): OfficeId | null {
   if (pathname === "/tempe" || pathname.startsWith("/tempe/")) return "tempe";
   if (pathname === "/mesa" || pathname.startsWith("/mesa/")) return "mesa";
-  if (pathname === "/iec") return "mesa";
+  if (pathname === "/iec" || pathname.startsWith("/iec/")) return "mesa";
   return null;
 }
