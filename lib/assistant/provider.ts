@@ -70,8 +70,7 @@ export function createProviderClient(config: AssistantConfig): LlmClient {
           body: JSON.stringify({
             model: config.model,
             messages: toOpenAiMessages(messages),
-            tools,
-            tool_choice: "auto",
+            ...(tools.length > 0 ? { tools, tool_choice: "auto" } : {}),
             temperature: 0.2,
             max_tokens: 800,
             stream: Boolean(onDelta),

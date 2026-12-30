@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ClientLogo } from "./ClientLogo";
+import { OrderBrief } from "./OrderBrief";
 import { spotsLeft } from "@/lib/filters";
 import { OFFICES } from "@/lib/offices";
 import { calendarDaysBetween, formatPrettyDate, isAging } from "@/lib/time";
@@ -110,6 +111,7 @@ export function OrderCard({
           Matches ({matchCount})
         </button>
       )}
+      {!readOnly && !exiting && <OrderBrief order={order} />}
       <button
         className="btn btn-ghost card-expand"
         type="button"
