@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { OFFICES } from "@/lib/offices";
@@ -73,6 +74,9 @@ export function OpenOrdersDrawer({
           </button>
         </div>
         <p className="orders-drawer-note">Every open job, both offices. Tap one to show that card.</p>
+        <Link className="btn btn-ghost orders-drawer-iec" href="/iec">
+          IEC interviews
+        </Link>
         {sorted.length === 0 ? (
           <p className="orders-drawer-note">No open orders right now. Filled jobs stay in the saved list.</p>
         ) : (

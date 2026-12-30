@@ -6,7 +6,7 @@ import Link from "next/link";
 import { IconLock, IconSound } from "./icons";
 import { useBoard } from "./BoardProvider";
 
-export type NavKey = "tempe" | "mesa" | "battle" | "wins" | "lost";
+export type NavKey = "tempe" | "mesa" | "battle" | "wins" | "lost" | "iec";
 
 const LINKS: { href: string; key: NavKey; label: string }[] = [
   { href: "/tempe", key: "tempe", label: "Tempe" },
@@ -14,6 +14,7 @@ const LINKS: { href: string; key: NavKey; label: string }[] = [
   { href: "/battle", key: "battle", label: "Battle TV" },
   { href: "/wins", key: "wins", label: "Wins" },
   { href: "/lost", key: "lost", label: "Lost" },
+  { href: "/iec", key: "iec", label: "IEC" },
 ];
 
 export function SiteHeader({ active }: { active: NavKey }) {
