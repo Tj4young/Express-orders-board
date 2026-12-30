@@ -15,15 +15,21 @@ import { plural } from "@/lib/scoring";
 import { formatPrettyDateTime } from "@/lib/time";
 
 import { useBoard } from "./BoardProvider";
+import { OfficeBackdrop, PhotoCredit } from "./OfficeBackdrop";
+import { useOffice } from "./OfficeProvider";
 import { SiteHeader } from "./SiteHeader";
+import type { OfficeId } from "@/lib/types";
+import { OFFICES } from "@/lib/offices";
 
-export function LostView() {
+export function LostView({ embedded = false, office: officeProp }: { embedded?: boolean; office?: OfficeId }) {
   const { state, now, loading, loadError, online } = useBoard();
+  const selected = useOffice();
+  const office = officeProp ?? selected.office;
   const [month, setMonth] = useState("all");
-  const rows = useMemo(() => (state ? lostOrderRows(state) : []), [state]);
+  const rows = useMemo(() => (state ? lostOrderRows(state).filter((row) => row.office === office) : []), [state, office]);
   const months = useMemo(() => lostMonths(rows, now, month), [rows, now, month]);
   const shown = useMemo(() => filterLostRows(rows, month), [rows, month]);
-  const offices = useMemo(() => lostOfficeTotals(shown), [shown]);
+  const offices = useMemo(() => lostOfficeTotals(shown).filter((item) => item.office === office), [shown, office]);
   const clients = useMemo(() => lostClientTotals(shown), [shown]);
 
   function exportCsv() {
@@ -39,21 +45,21 @@ export function LostView() {
     URL.revokeObjectURL(url);
   }
 
-  return (
-    <div className="page">
-      <SiteHeader active="lost" />
-      <main id="content" className="wrap board-main" data-testid="lost-report">
+  const report = (
+    <>
         {!online && state && <p className="banner">Reconnecting… the last lost orders are still on screen.</p>}
+        {!embedded && (
         <div className="page-intro">
           <div>
             <p className="eyebrow">Pulled by the client</p>
             <h1>Lost orders</h1>
             <p className="lede">
-              Orders a client pulled because a competitor filled them. They are not wins. Placements already made still count.
+              {OFFICES[office].name} orders a client pulled because a competitor filled them. They are not wins. Placements already made still count.
               Openings that were still empty do not. Undo on the office board removes a mistaken order from this report.
             </p>
           </div>
         </div>
+        )}
 
         {loading && !state ? (
           <div className="empty">
@@ -164,7 +170,27 @@ export function LostView() {
             )}
           </>
         )}
-        <footer className="site-footer">Express Employment Professionals · Tempe & Mesa, Arizona · Dates use Arizona time.</footer>
+        {!embedded && (
+        <footer className="site-footer">Express Employment Professionals · {OFFICES[office].city} · Dates use Arizona time.</footer>
+        )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="lost-embedded" data-testid="lost-report">
+        {report}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`page page-office page-${office}`}>
+      <OfficeBackdrop office={office} />
+      <SiteHeader active="lost" />
+      <main id="content" className="wrap board-main office-surface" data-testid="lost-report">
+        {report}
+        <PhotoCredit office={office} />
       </main>
     </div>
   );

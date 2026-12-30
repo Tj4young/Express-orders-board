@@ -9,6 +9,7 @@ import type { OfficeId, Order, OrderInput } from "@/lib/types";
 import { ClientLogo } from "./ClientLogo";
 import { fileToLogo } from "./logo-file";
 import { useBoard } from "./BoardProvider";
+import { useOffice } from "./OfficeProvider";
 
 export function Dialogs() {
   const board = useBoard();
@@ -103,8 +104,8 @@ function UnlockForm() {
 
 function OrderForm({ order, office }: { order: Order | null; office: OfficeId }) {
   const { state, createOrder, updateOrder, closeDialog } = useBoard();
-  const recruiters = useMemo(() => state?.recruiters ?? [], [state]);
-  const [formOffice, setFormOffice] = useState<OfficeId>(order?.office ?? office);
+  const recruiters = useMemo(() => (state?.recruiters ?? []).filter((person) => person.office === office), [state, office]);
+  const formOffice = office;
   const [client, setClient] = useState(order?.client ?? "");
   const [position, setPosition] = useState(order?.position ?? "");
   const [payRate, setPayRate] = useState(order?.payRate ?? "");
@@ -178,10 +179,7 @@ function OrderForm({ order, office }: { order: Order | null; office: OfficeId })
       <div className="form-grid">
         <label className="field">
           Office
-          <select value={formOffice} onChange={(event) => setFormOffice(event.target.value as OfficeId)}>
-            <option value="tempe">Express Tempe</option>
-            <option value="mesa">Express Mesa</option>
-          </select>
+          <input value={OFFICES[formOffice].name} readOnly />
         </label>
         <label className="field">
           Opened by
@@ -323,7 +321,7 @@ function OrderForm({ order, office }: { order: Order | null; office: OfficeId })
 
 function WhoPlaced({ order }: { order: Order }) {
   const { state, fillOne, closeDialog, pendingId } = useBoard();
-  const people = state?.recruiters ?? [];
+  const people = (state?.recruiters ?? []).filter((person) => person.office === order.office);
   const owner = people.find((person) => person.id === order.recruiterId) ?? null;
   const others = people.filter((person) => person.id !== owner?.id);
   const busy = pendingId === order.id;
@@ -382,8 +380,8 @@ function WhoPlaced({ order }: { order: Order }) {
 
 function RecruiterForm() {
   const { state, saveRecruiter, closeDialog } = useBoard();
+  const { office } = useOffice();
   const [name, setName] = useState("");
-  const [office, setOffice] = useState<OfficeId>("tempe");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   if (!state) return null;
@@ -393,11 +391,10 @@ function RecruiterForm() {
       <p className="eyebrow">Desk</p>
       <h2>Recruiters</h2>
       <p className="hint">
-        Ivonne, Isabella, and Jane start on Express Tempe. Alex and Tim start on Express Mesa. Change an office anytime.
-        Fills already counted stay with the order&apos;s office.
+        Recruiters for {OFFICES[office].name} only. Fills already counted stay with this office.
       </p>
       <ul className="recruiter-list">
-        {state.recruiters.map((person) => (
+        {state.recruiters.filter((person) => person.office === office).map((person) => (
           <RecruiterRow key={`${person.id}:${person.name}:${person.office}`} id={person.id} name={person.name} office={person.office} />
         ))}
       </ul>
@@ -419,13 +416,6 @@ function RecruiterForm() {
           Name
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required />
         </label>
-        <label className="field">
-          Office
-          <select value={office} onChange={(event) => setOffice(event.target.value as OfficeId)}>
-            <option value="tempe">Express Tempe</option>
-            <option value="mesa">Express Mesa</option>
-          </select>
-        </label>
         <button className="btn btn-primary" type="submit" disabled={busy}>
           Add
         </button>
@@ -444,26 +434,18 @@ function RecruiterForm() {
   );
 }
 
-function RecruiterRow({ id, name: initialName, office: initialOffice }: { id: string; name: string; office: OfficeId }) {
+function RecruiterRow({ id, name: initialName, office }: { id: string; name: string; office: OfficeId }) {
   const { saveRecruiter, deleteRecruiter } = useBoard();
   const [name, setName] = useState(initialName);
-  const [office, setOffice] = useState<OfficeId>(initialOffice);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const dirty = name !== initialName || office !== initialOffice;
+  const dirty = name !== initialName;
 
   return (
     <li>
       <label className="field">
         <span className="sr-only">Name</span>
         <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} />
-      </label>
-      <label className="field">
-        <span className="sr-only">Office</span>
-        <select value={office} onChange={(event) => setOffice(event.target.value as OfficeId)}>
-          <option value="tempe">Tempe</option>
-          <option value="mesa">Mesa</option>
-        </select>
       </label>
       <button
         className="btn btn-ghost"

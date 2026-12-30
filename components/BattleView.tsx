@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import { placementBreakdown } from "@/lib/credit";
 import { matchesFilters, sortOrders, spotsLeft, type SortKey } from "@/lib/filters";
-import { OFFICE_IDS, OFFICES } from "@/lib/offices";
+import { OFFICES } from "@/lib/offices";
 import {
   formatPlacementWhen,
   formatRate,
@@ -22,10 +22,13 @@ import { useBoard } from "./BoardProvider";
 import { ClientLogo } from "./ClientLogo";
 import { Filters } from "./Filters";
 import { IconTrophy } from "./icons";
+import { OfficeBackdrop } from "./OfficeBackdrop";
+import { useOffice } from "./OfficeProvider";
 import { CompactOrder } from "./OrderCard";
 import { SiteHeader } from "./SiteHeader";
 
 export function BattleView() {
+  const { office } = useOffice();
   const { state, now, loading, loadError, online } = useBoard();
   const [recruiterId, setRecruiterId] = useState("all");
   const [shift, setShift] = useState("all");
@@ -34,21 +37,28 @@ export function BattleView() {
   const [openId, setOpenId] = useState<string | null>(null);
   const today = now ? formatPhoenixISODate(now) : null;
   const scores = state && now ? scoreBoard(state, now) : null;
-  const openRecruiter = scores?.recruiters.find((person) => person.recruiterId === openId) ?? null;
+  const officeRecruiters = useMemo(
+    () => (scores ? scores.recruiters.filter((person) => person.office === office) : []),
+    [scores, office],
+  );
+  const openRecruiter = officeRecruiters.find((person) => person.recruiterId === openId) ?? null;
   const placements = useMemo(() => {
     if (!state || !now || !openId) return [];
-    return recruiterPlacements(state, openId, now);
-  }, [state, now, openId]);
+    return recruiterPlacements(state, openId, now).filter((row) => row.office === office);
+  }, [state, now, openId, office]);
 
   const shifts = useMemo(() => {
     if (!state) return [];
-    return Array.from(new Set(state.orders.filter((order) => isOpenOrder(order)).map((order) => order.shift).filter(Boolean))).sort();
-  }, [state]);
+    return Array.from(
+      new Set(state.orders.filter((order) => isOpenOrder(order) && order.office === office).map((order) => order.shift).filter(Boolean)),
+    ).sort();
+  }, [state, office]);
 
   const nameFor = (id: string) => state?.recruiters.find((person) => person.id === id)?.name ?? "Unassigned";
 
   return (
-    <div className="page page-battle">
+    <div className={`page page-battle page-${office}`}>
+      <OfficeBackdrop office={office} />
       <SiteHeader active="battle" />
       <main id="content" className="battle-main">
         <div className="battle-wrap">
@@ -64,33 +74,22 @@ export function BattleView() {
             </div>
           ) : (
             <>
-              <section className="battle-scores" aria-label="Tempe versus Mesa">
+              <section className="battle-scores battle-scores-single" aria-label={`${OFFICES[office].name} scoreboard`}>
                 <ScorePanel
-                  score={scores.tempe}
-                  leading={scores.leader === "tempe"}
-                  spots={state.orders.filter((order) => order.office === "tempe" && isOpenOrder(order)).reduce((sum, order) => sum + spotsLeft(order), 0)}
-                />
-                <div className="versus">
-                  <span>VS</span>
-                  <p data-testid="leader">
-                    {scores.leader === "tie" ? "Tied this month" : `${OFFICES[scores.leader].name} leads`}
-                  </p>
-                </div>
-                <ScorePanel
-                  score={scores.mesa}
-                  leading={scores.leader === "mesa"}
-                  spots={state.orders.filter((order) => order.office === "mesa" && isOpenOrder(order)).reduce((sum, order) => sum + spotsLeft(order), 0)}
+                  score={scores[office]}
+                  leading={false}
+                  spots={state.orders.filter((order) => order.office === office && isOpenOrder(order)).reduce((sum, order) => sum + spotsLeft(order), 0)}
                 />
               </section>
               <p className="score-note">
-                Heads are people placed. Fill rate is orders closed ÷ orders worked. Trophy uses this month, Arizona time.
+                Heads are people placed at {OFFICES[office].name}. Fill rate is orders closed ÷ orders worked. Arizona time.
               </p>
 
               <section className="leaderboard-block" aria-label="Recruiter leaderboard">
                 <h2>Recruiter leaderboard · this month</h2>
                 <p className="leaderboard-hint">Tap a name to see the placements behind that number.</p>
                 <ol className="leaderboard">
-                  {scores.recruiters.map((person, index) => {
+                  {officeRecruiters.map((person, index) => {
                     const open = openId === person.recruiterId;
                     return (
                       <li key={person.recruiterId} className={open ? "is-open" : undefined}>
@@ -128,7 +127,7 @@ export function BattleView() {
                 recruiterId={recruiterId}
                 shift={shift}
                 sort={sort}
-                recruiters={state.recruiters}
+                recruiters={state.recruiters.filter((person) => person.office === office)}
                 shifts={shifts}
                 onOffice={() => undefined}
                 onRecruiter={setRecruiterId}
@@ -136,8 +135,8 @@ export function BattleView() {
                 onSort={setSort}
               />
 
-              <section className="battle-columns">
-                {OFFICE_IDS.map((office) => {
+              <section className="battle-columns battle-columns-single">
+                {(() => {
                   const orders = sortOrders(
                     state.orders.filter(
                       (order) => isOpenOrder(order) && order.office === office && matchesFilters(order, { recruiterId, shift }),
@@ -145,7 +144,7 @@ export function BattleView() {
                     sort,
                   );
                   return (
-                    <div key={office} className={`battle-column battle-${office}`}>
+                    <div className={`battle-column battle-${office}`}>
                       <header>
                         <h2>{OFFICES[office].name}</h2>
                         <span>{orders.length} open</span>
@@ -167,10 +166,10 @@ export function BattleView() {
                       </div>
                     </div>
                   );
-                })}
+                })()}
               </section>
 
-              <Ticker wins={scores.recentWins} />
+              <Ticker wins={scores.recentWins.filter((win) => win.office === office)} />
             </>
           )}
         </div>

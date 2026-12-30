@@ -35,7 +35,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     requireEditor(request);
-    const result = await getIecRepository().create(await readJson(request));
+    const body = (await readJson(request)) as Record<string, unknown>;
+    const result = await getIecRepository().create({ ...body, office: "mesa" });
     const candidate = await sendDueEventMessages(null, result.candidate);
     return ok({ ...result, candidate }, 201);
   } catch (error) {
