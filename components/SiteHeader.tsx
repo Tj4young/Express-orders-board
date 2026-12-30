@@ -19,7 +19,7 @@ export function SiteHeader({ active }: { active: NavKey }) {
     { href: "/battle", key: "battle", label: "Battle TV" },
     { href: "/wins", key: "wins", label: "Wins" },
     { href: "/lost", key: "lost", label: "Lost" },
-    { href: `/${office}/interviews`, key: "interviews", label: "Phone interviews" },
+    { href: `/${office}/interviews`, key: "interviews", label: "Interviews" },
     ...(office === "mesa" ? [{ href: "/iec", key: "iec" as const, label: "IEC" }] : []),
   ];
 

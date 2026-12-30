@@ -103,5 +103,6 @@
 .phone-slot-list .btn { min-height: 44px; }
 @media (max-width: 640px) {
   .phone-settings-grid { grid-template-columns: 1fr; }
-  .phone-actions .btn { flex: 1 1 calc(50% - 8px); }
+  .phone-actions { flex-direction: column; }
+  .phone-actions .btn { flex: 1 1 auto; width: 100%; }
 }
