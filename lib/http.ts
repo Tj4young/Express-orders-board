@@ -14,7 +14,8 @@ export function ok(data: unknown, status = 200) {
 
 export function fail(error: unknown) {
   if (error instanceof BoardError) {
-    return NextResponse.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+    const body = error.code ? { error: error.message, code: error.code } : { error: error.message };
+    return NextResponse.json(body, { status: error.status, headers: { "Cache-Control": "no-store" } });
   }
   console.error(error);
   return NextResponse.json(

@@ -9,6 +9,7 @@ import type { PipelinePerson, PipelineTab } from "@/lib/iecPipelineTypes";
 
 import { IecBulkTextDialog } from "./IecBulkTextDialog";
 import { IecPriorBadge, IecPriorFlag } from "./IecPriorFlag";
+import { useVersionedPoll } from "./useVersionedPoll";
 import "./iec-pipeline.css";
 import "./iec-interviews.css";
 
@@ -100,11 +101,7 @@ export function IecPipelinePanel({
     }
   }, [tab, query]);
 
-  useEffect(() => {
-    void pull();
-    const timer = window.setInterval(() => void pull(), 4000);
-    return () => window.clearInterval(timer);
-  }, [pull]);
+  useVersionedPoll(pull, ["pipeline", "iec"]);
 
   const loadPreview = useCallback(async () => {
     const body = await pipelineFetch(`/api/iec/pipeline/text?tab=${tab}&q=${encodeURIComponent(query)}`);

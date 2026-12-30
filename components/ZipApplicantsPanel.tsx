@@ -16,6 +16,7 @@ import { BulkTextDialog } from "./BulkTextDialog";
 import { PersonSelect, SelectAllHeader } from "./PersonSelect";
 import { useOfficeTextingReady } from "./useOfficeTextingReady";
 import { usePersonSelection } from "./usePersonSelection";
+import { useVersionedPoll } from "./useVersionedPoll";
 import "./bulk-text.css";
 import "./zip-applicants.css";
 
@@ -86,11 +87,10 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
   }, [unlocked, office, query, posting, from, to]);
 
   useEffect(() => {
-    void pull();
-    if (!unlocked) return;
-    const timer = window.setInterval(() => void pull(), 4000);
-    return () => window.clearInterval(timer);
+    if (!unlocked) void pull();
   }, [pull, unlocked]);
+
+  useVersionedPoll(pull, office === "mesa" ? ["zipMesa", "pipeline", "iec"] : ["zipTempe", "tempePipeline"], unlocked);
 
   const emptyCopy = useMemo(() => {
     if (total === 0) return `No ZipRecruiter applicants for ${OFFICES[office].short} yet.`;

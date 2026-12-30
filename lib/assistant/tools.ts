@@ -862,8 +862,8 @@ export async function proposeWrite(
       state.recruiters,
     );
     const { getIecRepository } = await import("../iecStore");
-    const { priorForPerson } = await import("../iecPrior");
-    const prior = priorForPerson((await getIecRepository().read()).candidates, body);
+    const { priorForPersonFromEntries } = await import("../iecPrior");
+    const prior = priorForPersonFromEntries((await getIecRepository().readPriorIndex()).entries, body);
     return pending(
       name,
       { ...body, priorSubmit: Boolean(prior) },

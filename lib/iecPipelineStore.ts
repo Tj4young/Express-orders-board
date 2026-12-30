@@ -19,7 +19,20 @@ import {
   upsertPipelinePerson,
 } from "./iecPipeline";
 import type { PipelinePerson, PipelinePersonInput, PipelineReplyClass, PipelineState, PipelineStatus, StopListState } from "./iecPipelineTypes";
-import { readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import {
+  RECORD_CACHE_MS,
+  bumpFileVersion,
+  bumpRedisVersion,
+  readFileVersion,
+  readJsonFile,
+  readRedisVersion,
+  redisCommand,
+  redisEnv,
+  withFileLock,
+  withRedisLock,
+  writeJsonFile,
+} from "./kvStore";
+import { RECORD_VERSION_KEYS } from "./versions";
 
 const STATE_KEY = "express-iec-outreach:v1";
 const LOCK_KEY = "express-iec-outreach:lock";
@@ -114,10 +127,30 @@ let pipelineSingleton: PipelineRepository | null = null;
 let tempePipelineSingleton: PipelineRepository | null = null;
 let stopSingleton: { read(): Promise<StopListState>; add(phone: string): Promise<StopListState> } | null = null;
 
+type PipelineCache = { version: string; loadedAt: number; state: PipelineState };
+const pipelineCaches = new Map<string, PipelineCache>();
+
+function cachedPipeline(cacheKey: string, version: string): PipelineState | null {
+  const slot = pipelineCaches.get(cacheKey);
+  if (!slot) return null;
+  if (slot.version !== version) return null;
+  if (Date.now() - slot.loadedAt > RECORD_CACHE_MS) return null;
+  return slot.state;
+}
+
+function rememberPipeline(cacheKey: string, version: string, state: PipelineState) {
+  pipelineCaches.set(cacheKey, { version, loadedAt: Date.now(), state });
+}
+
+function pipelineVersionName(stateKey: string): "pipeline" | "tempePipeline" {
+  return stateKey === TEMPE_STATE_KEY ? "tempePipeline" : "pipeline";
+}
+
 function openPipelineRepository(stateKey: string, lockKey: string, filePath: string): PipelineRepository {
   const env = redisEnv();
+  const versionName = pipelineVersionName(stateKey);
   if (env) {
-    const read = async () => {
+    const readFull = async () => {
       const result = await redisCommand(env, ["GET", stateKey]);
       if (typeof result !== "string" || !result) return createInitialPipelineState();
       try {
@@ -126,11 +159,24 @@ function openPipelineRepository(stateKey: string, lockKey: string, filePath: str
         return createInitialPipelineState();
       }
     };
+    const read = async () => {
+      const version = await readRedisVersion(env, RECORD_VERSION_KEYS[versionName]);
+      const cached = cachedPipeline(stateKey, version);
+      if (cached) return cached;
+      const state = await readFull();
+      rememberPipeline(stateKey, version, state);
+      return state;
+    };
     const write = async (state: PipelineState) => {
       await redisCommand(env, ["SET", stateKey, JSON.stringify(state)]);
+      await bumpRedisVersion(env, RECORD_VERSION_KEYS[versionName]);
+      pipelineCaches.delete(stateKey);
     };
     return createRepo("redis", read, write, (change) =>
-      withRedisLock(env, lockKey, "Someone else just updated the pipeline. Try that again.", change),
+      withRedisLock(env, lockKey, "Someone else just updated the pipeline. Try that again.", async () => {
+        pipelineCaches.delete(stateKey);
+        return change();
+      }),
     );
   }
   if (process.env.VERCEL) {
@@ -139,8 +185,19 @@ function openPipelineRepository(stateKey: string, lockKey: string, filePath: str
       503,
     );
   }
-  const read = () => readJsonFile(filePath, createInitialPipelineState(), normalizePipelineState);
-  const write = (state: PipelineState) => writeJsonFile(filePath, state);
+  const read = async () => {
+    const version = await readFileVersion(filePath);
+    const cached = cachedPipeline(filePath, version);
+    if (cached) return cached;
+    const state = await readJsonFile(filePath, createInitialPipelineState(), normalizePipelineState);
+    rememberPipeline(filePath, version, state);
+    return state;
+  };
+  const write = async (state: PipelineState) => {
+    await writeJsonFile(filePath, state);
+    await bumpFileVersion(filePath);
+    pipelineCaches.delete(filePath);
+  };
   return createRepo("file", read, write, (change) =>
     withFileLock(filePath, "The pipeline list is busy. Try again.", change),
   );
@@ -207,4 +264,5 @@ export function resetPipelineStoresForTests() {
   pipelineSingleton = null;
   tempePipelineSingleton = null;
   stopSingleton = null;
+  pipelineCaches.clear();
 }
