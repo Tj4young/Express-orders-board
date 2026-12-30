@@ -321,7 +321,7 @@ a { color: var(--express); }
 }
 .filters select { min-width: 160px; font-size: 1rem; }
 
-.order-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.order-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .order-card, .win-card {
   background: white;
   border: 1px solid var(--line);
@@ -1384,8 +1384,9 @@ a { color: var(--express); }
 
 @media (prefers-reduced-motion: reduce) {
   .order-card.is-exiting, .order-card.is-targeted, .ticker-track, .win-card.is-new, .celebration-card, .live-dot { animation: none; }
-  .orders-tab, .orders-drawer, .office-sheet, .sheet-backdrop { transition: none; }
+  .orders-tab, .orders-drawer, .office-sheet, .sheet-backdrop, .order-brief-panel { transition: none; }
   .btn, .order-card, .nav a { transition: none; }
+  .order-brief-skeleton span { animation: none; }
 }
 
 /* Office hero, home tiles, and slide-up sheets */
@@ -1521,6 +1522,70 @@ a { color: var(--express); }
 .card-summary { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .card-expand { align-self: flex-start; }
 .card-details { display: flex; flex-direction: column; gap: 10px; }
+.order-brief { display: flex; flex-direction: column; gap: 0; }
+.order-brief-toggle {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-weight: 700;
+  color: var(--express-dark);
+}
+.order-brief-chevron { color: var(--slate); font-size: 0.85rem; }
+.order-brief-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease;
+}
+.order-brief.is-open .order-brief-panel { grid-template-rows: 1fr; }
+.order-brief-inner { overflow: hidden; min-height: 0; }
+.order-brief-body, .order-brief-error, .order-brief-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 2px 2px;
+}
+.order-brief-body h4 {
+  margin: 0 0 4px;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+.order-brief-body p, .order-brief-error p { margin: 0; color: var(--charcoal); font-size: 0.95rem; }
+.order-brief-body ul { margin: 0; padding-left: 1.2rem; list-style: disc; }
+.order-brief-body li { color: var(--charcoal); font-size: 0.95rem; }
+.order-brief-body li + li { margin-top: 4px; }
+.order-brief-body a { font-weight: 700; }
+.order-brief-playbook { display: flex; flex-direction: column; gap: 6px; }
+.order-brief-playbook details {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px 8px;
+  background: #f8fafc;
+}
+.order-brief-playbook summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--express-dark);
+}
+.order-brief-playbook details ul { margin-top: 6px; }
+.order-brief-pitch { margin: 2px 0 0; font-size: 0.92rem; }
+.order-brief-refresh { align-self: flex-start; min-height: 36px; padding: 6px 10px; }
+.order-brief-skeleton span {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e8eef4, #f7fafc, #e8eef4);
+  background-size: 200% 100%;
+  animation: brief-shimmer 1.1s ease infinite;
+}
+.order-brief-skeleton span.is-short { width: 42%; }
+@keyframes brief-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
 .lost-embedded { display: flex; flex-direction: column; gap: 14px; }
 
 .home-main {

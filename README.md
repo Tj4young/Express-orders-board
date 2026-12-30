@@ -43,7 +43,7 @@ Add these for **Production**:
 | `TEAM_PASSCODE` | A short passcode the desks will share. Not a password you use anywhere else. Example shape: `tempe-mesa-42`. |
 | `UPSTASH_REDIS_REST_URL` | From Upstash. Skip if the Vercel Upstash button already added it. |
 | `UPSTASH_REDIS_REST_TOKEN` | From Upstash. Skip if the integration already added it. |
-| `XAI_API_KEY` | For the Team assistant. From the xAI console. Leave blank until you have a key. |
+| `XAI_API_KEY` | For the Team assistant and the **About this order** brief on each card. From the xAI console. Leave blank until you have a key. |
 | `ASSISTANT_PROVIDER` | Optional. `xai` (default) or `openai`. |
 | `ASSISTANT_MODEL` | Optional. Defaults to `grok-4.7` for xAI, or `gpt-4.1` for OpenAI. |
 | `OPENAI_API_KEY` | Only if `ASSISTANT_PROVIDER=openai`. |
@@ -84,7 +84,7 @@ On the TV, open the Battle page, tap the browser’s full-screen control, and le
    - The filled date is stamped automatically.
    - The order leaves the active board and shows up under Wins. It is saved, not deleted. The fill history stays with that order.
 7. **Filled / Saved jobs**, on the Tempe page and the Mesa page, lists that office's finished orders and its competitor-filled orders. Search by client or position. **Reopen** puts a fresh copy back on the board: same office, client, position, pay, shift, notes, logo, recruiter, and number of openings, with filled reset to 0 and today's date. The original stays where it was: a win stays on Wins, and a competitor pull stays marked competitor filled. Heads already counted on the Battle page stay counted once. Filling the new copy counts only the new placements. Wins has the same **Reopen** button. It asks for the team passcode, the same way adding and editing do.
-8. **Open orders** lists every open order: logo, client, position, how many are filled, and which office. Tap one to jump to that card. An order from the other office opens that office's board. Competitor-filled orders are not in that list. Cards stay compact until you tap **Details**.
+8. **Open orders** lists every open order: logo, client, position, how many are filled, and which office. Tap one to jump to that card. An order from the other office opens that office's board. Competitor-filled orders are not in that list. Cards stay compact until you tap **Details**. After the desk is unlocked, each card has **About this order**. Open it for a short note on what the client company does, a website or Google search link, a bullet list of what a strong candidate looks like, and a recruiter playbook: phone-screen questions, deal-breakers, where to find candidates, and a one-line pitch that uses the order's pay and shift when those are on the card. The first open writes that brief; later opens reuse it until the job title or client name changes, or someone taps **Refresh**.
 9. Editing the filled count up celebrates once for that save, even if the number jumps by more than one. Editing it down does not celebrate.
 10. Orders that have been open **14 days or more** get an **Aging** badge.
 11. Use the filters for recruiter and shift. Sort by oldest or by most openings.
