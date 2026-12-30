@@ -1299,6 +1299,7 @@ a { color: var(--express); }
   border: 0;
   background: rgba(16, 18, 22, 0.45);
 }
+.matches-confirm-backdrop { z-index: 60; }
 .matches-drawer {
   position: fixed;
   z-index: 45;
@@ -1309,7 +1310,7 @@ a { color: var(--express); }
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px 16px 20px;
+  padding: 18px 16px 88px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(244, 249, 252, 0.98));
   border-left: 1px solid rgba(0, 82, 136, 0.12);
   box-shadow: -16px 0 40px rgba(0, 32, 64, 0.22);

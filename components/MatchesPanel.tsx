@@ -312,7 +312,7 @@ export function MatchesPanel({ order, open, onClose }: Props) {
       </aside>
 
       {confirm && (
-        <div className="backdrop" onMouseDown={() => setConfirm(null)}>
+        <div className="backdrop matches-confirm-backdrop" onMouseDown={() => setConfirm(null)}>
           <div className="dialog" role="dialog" aria-modal="true" data-testid="matches-confirm" onMouseDown={(event) => event.stopPropagation()}>
             <p className="eyebrow">Confirm text</p>
             <h2>{confirm.title}</h2>
