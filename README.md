@@ -151,3 +151,11 @@ npm run dev
 5. Open [http://localhost:3000/tempe](http://localhost:3000/tempe). Battle TV is [http://localhost:3000/battle](http://localhost:3000/battle).
 
 `npm test` checks the scoring, the fill/undo rules, and that two clicks at once cannot lose a fill. `npm run lint` and `npm run build` are the same checks Vercel runs.
+
+## Match shortlists
+
+Matchin' Mike (Tempe) and Mesa Mike (Mesa) can push each open order's top candidates to `POST /api/matches` with `Authorization: Bearer <MATCHES_PUSH_TOKEN>`. Q4 stays the master candidate record. The board only keeps that order's current shortlist, replies, and texted status.
+
+Staff unlock Tempe or Mesa, then tap **Matches** on a card. Phones stay hidden until the team passcode is entered. From the panel they can text one person or every no-reply, using the office Whippy channel. Tempe needs `WHIPPY_TEMPE_API_KEY` and `WHIPPY_TEMPE_CHANNEL_ID`. Mesa keeps the existing `WHIPPY_API_KEY` and `WHIPPY_CHANNEL_ID`. Texts follow `TEXTING_MODE` (`off`, `test`, or `live`) or the IEC texting flags, and they wait until 8 AM–9 PM Arizona time.
+
+A candidate who replies STOP is marked do-not-text for every later send, including IEC.

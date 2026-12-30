@@ -17,11 +17,13 @@ type CardProps = {
   exiting?: boolean;
   pending?: boolean;
   targeted?: boolean;
+  matchCount?: number;
   onFill: () => void;
   onUndo: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onCompetitor: () => void;
+  onMatches?: () => void;
 };
 
 export function OrderCard({
@@ -33,11 +35,13 @@ export function OrderCard({
   exiting = false,
   pending = false,
   targeted = false,
+  matchCount = 0,
   onFill,
   onUndo,
   onEdit,
   onDelete,
   onCompetitor,
+  onMatches,
 }: CardProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmCompetitor, setConfirmCompetitor] = useState(false);
@@ -105,6 +109,21 @@ export function OrderCard({
         <p className="order-notes" title={order.notes}>
           {order.notes}
         </p>
+      )}
+      {readOnly ? (
+        <p className="matches-locked" data-testid="matches-count">
+          Matches ({matchCount})
+        </p>
+      ) : (
+        <button
+          className="btn btn-matches"
+          type="button"
+          data-testid="matches-button"
+          disabled={pending}
+          onClick={onMatches}
+        >
+          Matches ({matchCount})
+        </button>
       )}
       {!readOnly && (
         <div className="card-actions">

@@ -1,5 +1,7 @@
 import { BoardError } from "@/lib/board";
 import { handleInboundReply } from "@/lib/iecSend";
+import { getMatchesRepository } from "@/lib/matchesStore";
+import { whippyApiKeys } from "@/lib/officeWhippy";
 import { verifyWhippySignature } from "@/lib/whippyWebhook";
 import { fail, ok } from "@/lib/http";
 
@@ -11,8 +13,8 @@ export async function POST(request: Request) {
     const url = new URL(request.url);
     const shared = process.env.WHIPPY_WEBHOOK_SECRET?.trim() ?? "";
     const querySecret = url.searchParams.get("secret") ?? "";
-    const apiKey = process.env.WHIPPY_API_KEY?.trim() ?? "";
-    const signed = verifyWhippySignature(raw, request.headers.get("x-whippy-signature"), apiKey);
+    const signature = request.headers.get("x-whippy-signature");
+    const signed = whippyApiKeys().some((apiKey) => verifyWhippySignature(raw, signature, apiKey));
     const secretOk = Boolean(shared) && querySecret === shared;
     if (!signed && !secretOk) throw new BoardError("That webhook could not be verified.", 401);
 
@@ -23,7 +25,11 @@ export async function POST(request: Request) {
     const body = payload.data?.body ?? "";
     if (!from || !body) return ok({ ok: true, ignored: true });
     const candidate = await handleInboundReply(from, body);
-    return ok({ ok: true, matched: Boolean(candidate) });
+    const digits = from.replace(/\D/g, "").slice(-10);
+    const matchHit = Object.values((await getMatchesRepository().read()).lists).some((list) =>
+      list.candidates.some((person) => person.phone.replace(/\D/g, "").endsWith(digits)),
+    );
+    return ok({ ok: true, matched: Boolean(candidate) || matchHit });
   } catch (error) {
     return fail(error);
   }

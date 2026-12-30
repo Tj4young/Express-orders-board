@@ -26,12 +26,12 @@ export function setWhippyClientForTests(client: WhippyClient | null) {
   override = client;
 }
 
-function apiKey(): string {
-  return process.env.WHIPPY_API_KEY?.trim() ?? "";
+function apiKey(overrideKey?: string): string {
+  return (overrideKey ?? process.env.WHIPPY_API_KEY)?.trim() ?? "";
 }
 
-async function whippyFetch(path: string, init?: RequestInit): Promise<unknown> {
-  const key = apiKey();
+async function whippyFetch(path: string, init?: RequestInit, keyOverride?: string): Promise<unknown> {
+  const key = apiKey(keyOverride);
   if (!key) throw new BoardError("WHIPPY_API_KEY is not set.", 503);
   let response: Response;
   try {
@@ -72,11 +72,11 @@ function asChannel(value: unknown): WhippyChannel | null {
   };
 }
 
-export function createWhippyClient(): WhippyClient {
+export function createWhippyClient(keyOverride?: string): WhippyClient {
   if (override) return override;
   return {
     async listChannels() {
-      const payload = (await whippyFetch("/channels")) as { data?: unknown };
+      const payload = (await whippyFetch("/channels", undefined, keyOverride)) as { data?: unknown };
       const rows = Array.isArray(payload.data) ? payload.data : [];
       return rows.flatMap((row) => {
         const channel = asChannel(row);
@@ -89,7 +89,7 @@ export function createWhippyClient(): WhippyClient {
       const payload = (await whippyFetch("/messaging/sms", {
         method: "POST",
         body: JSON.stringify({ from: input.from, to: input.to, body: input.body }),
-      })) as { data?: { id?: unknown }; id?: unknown };
+      }, keyOverride)) as { data?: { id?: unknown }; id?: unknown };
       const id =
         (payload.data && typeof payload.data === "object" && typeof payload.data.id === "string" && payload.data.id) ||
         (typeof payload.id === "string" ? payload.id : "");
@@ -99,8 +99,8 @@ export function createWhippyClient(): WhippyClient {
   };
 }
 
-export async function resolveWhippyFromPhone(client = createWhippyClient()): Promise<string> {
-  const configured = process.env.WHIPPY_CHANNEL_ID?.trim() ?? "";
+export async function resolveWhippyFromPhone(client = createWhippyClient(), channelId?: string): Promise<string> {
+  const configured = (channelId ?? process.env.WHIPPY_CHANNEL_ID)?.trim() ?? "";
   if (!configured) {
     throw new BoardError("WHIPPY_CHANNEL_ID is not set. List channels and save the Mesa channel id.", 503);
   }
