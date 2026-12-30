@@ -21,6 +21,18 @@ export function confirmedLabel(status: IecConfirmationStatus): "Y" | "N" | "" {
   return "";
 }
 
+export type ClassPersonStatus = "Hired" | "Confirmed" | "Not confirmed";
+
+export function classPersonStatus(candidate: Pick<IecCandidate, "outcome" | "confirmationStatus">): ClassPersonStatus {
+  if (candidate.outcome === "hired") return "Hired";
+  if (candidate.confirmationStatus === "confirmed") return "Confirmed";
+  return "Not confirmed";
+}
+
+export function classConfirmedCount(rows: Array<Pick<IecCandidate, "confirmationStatus">>): number {
+  return rows.filter((row) => row.confirmationStatus === "confirmed").length;
+}
+
 export function resultLabel(outcome: IecOutcome): InterviewResultLabel {
   if (outcome === "hired") return "HIRED";
   if (outcome === "not_selected") return "NOT HIRED";
@@ -62,10 +74,32 @@ function shortTime(value: string | null): string {
 export function sessionTitle(session: InterviewSession): string {
   if (!session.date) return "Not scheduled";
   const time = shortTime(session.time);
-  const confirmed = session.rows.filter((row) => row.confirmationStatus === "confirmed").length;
+  const confirmed = classConfirmedCount(session.rows);
   return `${shortDay(session.date)} ${shortDate(session.date)}${time ? ` · ${time}` : ""} — ${session.rows.length} candidate${
     session.rows.length === 1 ? "" : "s"
   } · ${confirmed} confirmed`;
+}
+
+export function classHeaderTitle(session: InterviewSession): string {
+  if (!session.date) return "Time to be scheduled";
+  const time = shortTime(session.time);
+  return `${shortDay(session.date)} ${shortDate(session.date)}${time ? ` · ${time}` : ""}`;
+}
+
+export function classHeaderCounts(session: InterviewSession): string {
+  const booked = session.rows.length;
+  const confirmed = classConfirmedCount(session.rows);
+  return `${booked} booked · ${confirmed} confirmed`;
+}
+
+export function groupUpcomingClasses(
+  candidates: Array<IecCandidate & { prior?: import("./iecPrior").PriorSummary | null }>,
+  today: string,
+): InterviewSession[] {
+  return groupInterviewSessions(
+    candidates.filter((candidate) => candidate.iecInterviewDate && candidate.iecInterviewDate >= today),
+    today,
+  ).filter((session) => Boolean(session.date && session.date >= today));
 }
 
 export function groupInterviewSessions(candidates: IecCandidate[], today: string): InterviewSession[] {

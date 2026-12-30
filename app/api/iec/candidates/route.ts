@@ -25,6 +25,7 @@ export async function GET(request: Request) {
       candidates: attachPriorSummaries(page.candidates, state.candidates),
       statsCandidates: page.statsCandidates,
       upcoming: attachPriorSummaries(page.upcoming, state.candidates),
+      dates: page.dates,
       updatedAt: state.updatedAt,
     });
   } catch (error) {

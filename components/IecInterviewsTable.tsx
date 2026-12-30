@@ -16,12 +16,16 @@ import type { Recruiter } from "@/lib/types";
 
 import { IecPriorBadge } from "./IecPriorFlag";
 import "./iec-interviews.css";
+import "./selected-text.css";
 
 export function IecInterviewsTable({
   candidates,
   recruiters,
   today,
   unlocked,
+  selectedIds,
+  onToggle,
+  onToggleClass,
   onOpen,
   onPatch,
 }: {
@@ -29,6 +33,9 @@ export function IecInterviewsTable({
   recruiters: Recruiter[];
   today: string;
   unlocked: boolean;
+  selectedIds: Set<string>;
+  onToggle: (id: string) => void;
+  onToggleClass: (ids: string[], selected: boolean) => void;
   onOpen: (id: string) => void;
   onPatch: (id: string, body: Record<string, unknown>) => Promise<void>;
 }) {
@@ -47,22 +54,38 @@ export function IecInterviewsTable({
   return (
     <section className="iec-interviews" data-testid="iec-interviews-table">
       {sessions.map((session) => {
-        const collapsed = closed[session.key] ?? !session.upcoming;
+        const collapsed = closed[session.key] ?? false;
         return (
           <article key={session.key} className="iec-session">
-            <button
-              className="iec-session-toggle"
-              type="button"
-              data-testid="iec-session-toggle"
-              onClick={() => setClosed((current) => ({ ...current, [session.key]: !collapsed }))}
-            >
-              {collapsed ? "▸" : "▾"} {sessionTitle(session)}
-            </button>
+            <div className="iec-session-head">
+              <button
+                className="iec-session-toggle"
+                type="button"
+                data-testid="iec-session-toggle"
+                onClick={() => setClosed((current) => ({ ...current, [session.key]: !collapsed }))}
+              >
+                {collapsed ? "▸" : "▾"} {sessionTitle(session)}
+              </button>
+              <label className="iec-select">
+                <input
+                  type="checkbox"
+                  checked={session.rows.length > 0 && session.rows.every((row) => selectedIds.has(row.id))}
+                  data-testid="iec-select-all-class"
+                  onChange={() => {
+                    const ids = session.rows.map((row) => row.id);
+                    const allSelected = ids.every((id) => selectedIds.has(id));
+                    onToggleClass(ids, !allSelected);
+                  }}
+                />
+                Select all
+              </label>
+            </div>
             {!collapsed && (
               <div className="iec-table-wrap">
                 <table className="iec-table">
                   <thead>
                     <tr>
+                      <th>Select</th>
                       <th className="iec-sticky-name">Name</th>
                       <th>Number</th>
                       <th>Interview Date</th>
@@ -86,11 +109,26 @@ export function IecInterviewsTable({
                           data-testid="iec-interview-row"
                           onClick={() => onOpen(candidate.id)}
                         >
+                          <td onClick={(event) => event.stopPropagation()}>
+                            <label className="iec-select">
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.has(candidate.id)}
+                                aria-label={`Select ${candidateName(candidate)}`}
+                                data-testid="iec-select-person"
+                                onChange={() => onToggle(candidate.id)}
+                              />
+                            </label>
+                          </td>
                           <td className="iec-sticky-name">
                             {candidateName(candidate)}
                             <IecPriorBadge prior={candidate.prior} />
                           </td>
-                          <td>{formatUsPhone(candidate.phone)}</td>
+                          <td onClick={(event) => event.stopPropagation()}>
+                            <a className="iec-call" href={`tel:${candidate.phone}`} data-testid="iec-call">
+                              {formatUsPhone(candidate.phone)}
+                            </a>
+                          </td>
                           <td>{candidate.iecInterviewDate ?? candidate.expressInterviewDate ?? "—"}</td>
                           <td>{candidate.iecInterviewTime ?? candidate.expressInterviewTime ?? "—"}</td>
                           <td onClick={(event) => event.stopPropagation()}>

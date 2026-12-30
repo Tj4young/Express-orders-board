@@ -11,6 +11,7 @@ process.env.IEC_FILE = path.join(mkdtempSync(path.join(tmpdir(), "iec-pipeline-"
 import { GET, POST } from "../app/api/iec/candidates/route";
 import { PATCH as PATCH_CANDIDATE } from "../app/api/iec/candidates/[id]/route";
 import { PATCH as PATCH_MESSAGE } from "../app/api/iec/candidates/[id]/messages/route";
+import { todayPhoenix } from "./iec";
 import { resetIecRepositoryForTests } from "./iecStore";
 import { resetRepositoryForTests } from "./store";
 
@@ -163,6 +164,34 @@ test("IEC API rejects a Wednesday interview and round-trips create, list, patch,
   assert.equal(message.status, 200, messageBody.error);
   assert.equal(messageBody.candidate?.messages.startReminder.status, "sent");
   assert.ok(messageBody.candidate?.messages.startReminder.at);
+
+  const past = await POST(
+    new Request("http://local/api/iec/candidates", {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify(candidateBody({ firstName: "Past", lastName: "Class", phone: "4805550177", iecInterviewDate: "2026-12-29" })),
+    }),
+  );
+  assert.equal(past.status, 201);
+
+  const upcoming = await GET(new Request("http://local/api/iec/candidates?window=upcoming&office=mesa"));
+  const upcomingBody = (await upcoming.json()) as { candidates: { firstName: string; iecInterviewDate: string | null }[]; total: number };
+  assert.equal(upcoming.status, 200);
+  assert.equal(upcomingBody.candidates.some((candidate) => candidate.firstName === "Past"), false);
+  assert.equal(upcomingBody.candidates.every((candidate) => (candidate.iecInterviewDate ?? "") >= todayPhoenix()), true);
+
+  const history = await GET(new Request("http://local/api/iec/candidates?window=history&office=mesa&q=Past&iecDate=2026-12-29&page=1&pageSize=40"));
+  const historyBody = (await history.json()) as {
+    candidates: { firstName: string }[];
+    total: number;
+    dates?: string[];
+    statsCandidates: unknown[];
+  };
+  assert.equal(history.status, 200);
+  assert.equal(historyBody.candidates.some((candidate) => candidate.firstName === "Past"), true);
+  assert.equal(historyBody.total >= 1, true);
+  assert.equal(historyBody.dates?.includes("2026-12-29"), true);
+  assert.equal(historyBody.statsCandidates.length, 0);
 
   resetIecRepositoryForTests();
   const again = await GET(new Request("http://local/api/iec/candidates"));

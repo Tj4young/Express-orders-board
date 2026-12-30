@@ -12,6 +12,7 @@ export async function GET() {
       testPhone: mode === "test" ? testPhone : "",
       channelConfigured: Boolean(process.env.WHIPPY_CHANNEL_ID?.trim()),
       keyConfigured: Boolean(process.env.WHIPPY_API_KEY?.trim()),
+      iecTextingEnabled: process.env.IEC_TEXTING_ENABLED?.trim().toLowerCase() === "true",
     });
   } catch (error) {
     return fail(error);

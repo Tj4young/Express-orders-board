@@ -1,4 +1,74 @@
 .iec-interviews { display: flex; flex-direction: column; gap: 12px; }
+.iec-classes { display: flex; flex-direction: column; gap: 14px; }
+.iec-class-card {
+  border: 1px solid rgba(0, 82, 136, 0.14);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.9));
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+}
+.iec-class-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: end;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.iec-class-head h2 { margin: 0; font-size: 1.7rem; }
+.iec-class-counts { margin: 0; font-weight: 800; color: var(--express-dark); }
+.iec-class-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.iec-class-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  border: 1px solid rgba(0, 82, 136, 0.12);
+  background: white;
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.iec-class-person-main {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.iec-class-person-main strong { font-size: 1.05rem; }
+.iec-call {
+  color: var(--express-dark);
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.iec-call:hover { text-decoration: underline; }
+.iec-class-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.iec-class-actions label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 700;
+  color: var(--slate);
+  font-size: 0.85rem;
+}
+.iec-class-actions select { font: inherit; font-weight: 700; }
+.iec-section-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.iec-section-nav a.iec-chip { text-decoration: none; }
+.iec-history-filters { align-items: end; }
+@media (max-width: 720px) {
+  .iec-class-person { grid-template-columns: 1fr; }
+}
 .iec-interviews-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .iec-session {
   border: 1px solid rgba(0, 82, 136, 0.14);
