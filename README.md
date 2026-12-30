@@ -71,6 +71,8 @@ Replace `your-site` with the address Vercel gave you.
 | IEC interviews | `https://your-site.vercel.app/iec` |
 | Tempe ZipRecruiter | `https://your-site.vercel.app/tempe/zip` |
 | Mesa ZipRecruiter | `https://your-site.vercel.app/mesa/zip` |
+| Tempe phone interviews | `https://your-site.vercel.app/tempe/interviews` |
+| Mesa phone interviews | `https://your-site.vercel.app/mesa/interviews` |
 
 On the TV, open the Battle page, tap the browser’s full-screen control, and leave it there. That page is view-only. It never shows **+1 Filled** or **Add order**, even if someone unlocks another computer.
 
@@ -110,6 +112,18 @@ Texting stays off until `IEC_TEXTING_ENABLED=true`. Also set `WHIPPY_API_KEY`, `
 Each office has its own **ZipRecruiter** tab from the office home. Unlock with the team passcode. Tempe never sees Mesa applicants, and Mesa never sees Tempe applicants. The list shows name, phone, email, posting, job location, applied date, date pulled, and status. Filter by posting and applied date, search by name or phone, newest first. **Open ZipRecruiter** uses that office's URL in `lib/offices.ts`. Change `zipRecruiterUrl` there if an office later gets its own employer dashboard link.
 
 `POST /api/zip/import` loads applicants with `Authorization: Bearer` and `ZIP_IMPORT_TOKEN`, or `IMPORT_TOKEN` if the Zip token is unset. Body: `{ office, applicants: [{ name, phone, email, jobId, jobTitle, location, appliedAt, candidateUrl }], dryRun }`. Name and phone are required. `candidateUrl` is optional. Rows upsert by phone plus job id. Import never sends a text. **Move to pipeline** copies the person into that office's pipeline with `source: "ziprecruiter"` and `doNotAutoText: true`, and still sends nothing. Mesa uses the IEC pipeline. Tempe uses its own pipeline list so the offices stay apart. Do not put real candidate data in the repo.
+
+## Phone interviews
+
+Each office has its own **Phone interviews** tab. Terry books slots with `Authorization: Bearer` and `SCHEDULER_TOKEN`. Tempe never sees Mesa bookings. Default hours are Monday–Friday, 9:00 AM–4:00 PM America/Phoenix, 15-minute slots, one booking per slot. Staff unlock with the team passcode to see today or this week, tap to call, and change hours, slot length, max bookings, and blackout dates. The scheduler never sends a text.
+
+- `GET /api/schedule/slots?office=mesa&days=3` returns the next open slots, with labels such as `Thu 12/31 10:15 AM`.
+- `POST /api/schedule/book` needs `office`, `name`, `phone`, `source` (`ziprecruiter`, `online_app`, or `pipeline`), and `slotStart`. Optional `email`, `sourceRef`, and `notes`. The same phone and slot returns the existing booking. A full slot is rejected.
+- `POST /api/schedule/cancel` and `POST /api/schedule/reschedule` take a booking id, or a phone plus slot.
+
+Mesa **Move to in-person interview** adds the person to IEC interviews with `doNotAutoText: true` and does not send a text.
+
+The **Inquiries** tab lists people who replied YES and are not booked yet. Texting bots add them with `POST /api/scheduler/inquiries` and `SCHEDULER_TOKEN`. Body: `{ office, firstName, lastName, phone, source, jobTitle?, orderId?, replyText?, repliedAt? }`. Source is `ziprecruiter`, `matched_list`, `online_app`, or `text_reply`. The same phone updates that office's inquiry and appends the reply. `GET /api/scheduler/inquiries?office=mesa` lists open inquiries. Staff can add Phoenix-time notes, book a slot, mark not interested or not a fit, or move the person to the pipeline. Notes carry onto the booked interview.
 
 ## How the scoreboard works
 

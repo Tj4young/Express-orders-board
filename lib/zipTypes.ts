@@ -1,11 +1,17 @@
 import type { OfficeId } from "./types";
 
-export type ZipApplicantStatus = "new" | "moved_to_pipeline" | "moved_to_interview" | "not_a_fit";
+export type ZipApplicantStatus =
+  | "new"
+  | "moved_to_pipeline"
+  | "moved_to_interview"
+  | "phone_interview_booked"
+  | "not_a_fit";
 
 export const ZIP_STATUS_LABELS: Record<ZipApplicantStatus, string> = {
   new: "New",
   moved_to_pipeline: "Moved to pipeline",
   moved_to_interview: "Moved to interview",
+  phone_interview_booked: "Phone interview booked",
   not_a_fit: "Not a fit",
 };
 

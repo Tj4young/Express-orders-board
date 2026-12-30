@@ -218,25 +218,38 @@ function repository(
         const input = parseCandidateInput(body, people);
         const created = createCandidate(state, input, now);
         const raw = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+        let candidate = created.candidate;
+        let nextState = created.state;
+        if (raw.doNotAutoText === true || raw.source === "pipeline" || raw.source === "import") {
+          candidate = {
+            ...candidate,
+            doNotAutoText: raw.doNotAutoText === true ? true : candidate.doNotAutoText,
+            source: raw.source === "pipeline" || raw.source === "import" ? raw.source : candidate.source,
+          };
+          nextState = {
+            ...nextState,
+            candidates: nextState.candidates.map((item) => (item.id === candidate.id ? candidate : item)),
+          };
+        }
         const prior = findPriorSubmissions(state.candidates, input);
         if (prior && raw.acknowledgePriorSubmit !== true) {
           throw new BoardError(`${prior.message}. Check Submit anyway to continue.`, 409);
         }
-        if (!prior) return created;
-        const candidate = {
-          ...created.candidate,
+        if (!prior) return { candidate, state: nextState };
+        candidate = {
+          ...candidate,
           priorSubmitAcknowledgedAt: now.now.toISOString(),
           priorSubmitSummary: prior.message,
           activity: [
-            ...created.candidate.activity,
+            ...candidate.activity,
             { id: now.id(), at: now.now.toISOString(), summary: `Acknowledged prior IEC submission. ${prior.message}` },
           ],
         };
         return {
           candidate,
           state: {
-            ...created.state,
-            candidates: created.state.candidates.map((item) => (item.id === candidate.id ? candidate : item)),
+            ...nextState,
+            candidates: nextState.candidates.map((item) => (item.id === candidate.id ? candidate : item)),
           },
         };
       });

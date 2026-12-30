@@ -13,7 +13,7 @@ import type { LlmClient } from "./assistant/provider";
 import { assistantTools, executeConfirmedWrite, proposeWrite, runReadTool, type AssistantRuntime } from "./assistant/tools";
 import type { IecAdapter, StreamEvent } from "./assistant/types";
 
-const NOW = new Date("2026-12-30T18:00:00.000Z");
+const NOW = new Date();
 
 async function withRuntime(run: (runtime: AssistantRuntime, dir: string) => Promise<void>) {
   const dir = await mkdtemp(path.join(tmpdir(), "express-assistant-"));

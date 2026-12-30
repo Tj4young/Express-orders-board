@@ -12,7 +12,13 @@ import type {
   ZipSubmittedBefore,
 } from "./zipTypes";
 
-const STATUSES: ZipApplicantStatus[] = ["new", "moved_to_pipeline", "moved_to_interview", "not_a_fit"];
+const STATUSES: ZipApplicantStatus[] = [
+  "new",
+  "moved_to_pipeline",
+  "moved_to_interview",
+  "phone_interview_booked",
+  "not_a_fit",
+];
 
 export function zipRedisKey(office: OfficeId): string {
   return `express-zip-applicants:v1:${office}`;

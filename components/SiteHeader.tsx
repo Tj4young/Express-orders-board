@@ -8,18 +8,19 @@ import { useBoard } from "./BoardProvider";
 import { useOffice } from "./OfficeProvider";
 import { OfficeToggle } from "./OfficeToggle";
 
-export type NavKey = "home" | "tempe" | "mesa" | "battle" | "wins" | "lost" | "iec" | "zip";
+export type NavKey = "home" | "tempe" | "mesa" | "battle" | "wins" | "lost" | "iec" | "zip" | "interviews";
 
 export function SiteHeader({ active }: { active: NavKey }) {
   const { unlocked, lock, openUnlock, soundOn, setSoundOn, online, loading } = useBoard();
   const { office } = useOffice();
-  const glass = active === "home" || active === "tempe" || active === "mesa" || active === "battle" || active === "wins" || active === "lost" || active === "iec" || active === "zip";
+  const glass = active === "home" || active === "tempe" || active === "mesa" || active === "battle" || active === "wins" || active === "lost" || active === "iec" || active === "zip" || active === "interviews";
   const links: { href: string; key: NavKey; label: string }[] = [
     { href: `/${office}`, key: office, label: "Board" },
     { href: "/battle", key: "battle", label: "Battle TV" },
     { href: "/wins", key: "wins", label: "Wins" },
     { href: "/lost", key: "lost", label: "Lost" },
     { href: `/${office}/zip`, key: "zip", label: "ZipRecruiter" },
+    { href: `/${office}/interviews`, key: "interviews", label: "Interviews" },
     ...(office === "mesa" ? [{ href: "/iec", key: "iec" as const, label: "IEC" }] : []),
   ];
 
