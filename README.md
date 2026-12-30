@@ -69,6 +69,8 @@ Replace `your-site` with the address Vercel gave you.
 | Wins / Hall of Fame | `https://your-site.vercel.app/wins` |
 | Lost orders | `https://your-site.vercel.app/lost` |
 | IEC interviews | `https://your-site.vercel.app/iec` |
+| Tempe phone interviews | `https://your-site.vercel.app/tempe/interviews` |
+| Mesa phone interviews | `https://your-site.vercel.app/mesa/interviews` |
 
 On the TV, open the Battle page, tap the browser’s full-screen control, and leave it there. That page is view-only. It never shows **+1 Filled** or **Add order**, even if someone unlocks another computer.
 
@@ -102,6 +104,16 @@ The **IEC** page tracks International Education Corporation candidates for Mesa.
 Texting stays off until `IEC_TEXTING_ENABLED=true`. Also set `WHIPPY_API_KEY`, `WHIPPY_CHANNEL_ID`, and `CRON_SECRET`. Optional `IEC_TEST_PHONE` redirects every send to that number. Register the Whippy webhook at `/api/iec/whippy-webhook` (signature, or `?secret=` matching `WHIPPY_WEBHOOK_SECRET`). Vercel Cron calls `/api/iec/cron` at 6:30 AM, 8:00 AM, and 9:00 AM Arizona time. Pipeline bulk texts use the same Mesa Whippy account, honor quiet hours, skip STOP and anyone texted in the last 24 hours, and wait for Confirm plus the team passcode.
 
 `POST /api/iec/import` loads historical candidates or pipeline rows from JSON or CSV. Auth is the team passcode or `Authorization: Bearer` with `IMPORT_TOKEN`. Import writes storage only and never sends a text. Candidate rows upsert by phone plus interview date and time, so repeat IEC submissions stay separate records. Imported candidates get `source: "import"` and `doNotAutoText: true`. Staff can still tap Send now.
+
+## Phone interviews
+
+Each office has its own **Phone interviews** tab. Terry books slots with `Authorization: Bearer` and `SCHEDULER_TOKEN`. Tempe never sees Mesa bookings. Default hours are Monday–Friday, 9:00 AM–4:00 PM America/Phoenix, 15-minute slots, one booking per slot. Staff unlock with the team passcode to see today or this week, tap to call, and change hours, slot length, max bookings, and blackout dates. The scheduler never sends a text.
+
+- `GET /api/schedule/slots?office=mesa&days=3` returns the next open slots, with labels such as `Thu 12/31 10:15 AM`.
+- `POST /api/schedule/book` needs `office`, `name`, `phone`, `source` (`ziprecruiter`, `online_app`, or `pipeline`), and `slotStart`. Optional `email`, `sourceRef`, and `notes`. The same phone and slot returns the existing booking. A full slot is rejected.
+- `POST /api/schedule/cancel` and `POST /api/schedule/reschedule` take a booking id, or a phone plus slot.
+
+Mesa **Move to in-person interview** adds the person to IEC interviews with `doNotAutoText: true` and does not send a text.
 
 ## How the scoreboard works
 
