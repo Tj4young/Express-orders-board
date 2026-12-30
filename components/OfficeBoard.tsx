@@ -14,6 +14,7 @@ import type { OfficeId, Order } from "@/lib/types";
 import { useBoard } from "./BoardProvider";
 import { Filters } from "./Filters";
 import { LostView } from "./LostView";
+import { MatchesPanel } from "./MatchesPanel";
 import { OfficeBackdrop, PhotoCredit } from "./OfficeBackdrop";
 import { OfficeSheet } from "./OfficeSheet";
 import { OpenOrdersDrawer } from "./OpenOrdersDrawer";
@@ -65,6 +66,8 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
   const [ghosts, setGhosts] = useState<Order[]>([]);
   const [focus, setFocus] = useState<{ id: string; tick: number } | null>(null);
   const [panel, setPanel] = useState<PanelId | null>(null);
+  const [matchCounts, setMatchCounts] = useState<Record<string, number>>({});
+  const [matchOrder, setMatchOrder] = useState<Order | null>(null);
   const prevIds = useRef<string[] | null>(null);
 
   const today = now ? formatPhoenixISODate(now) : null;
@@ -120,6 +123,37 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
     }
     prevIds.current = ids;
   }, [filteredKey]);
+
+  useEffect(() => {
+    if (!unlocked) {
+      setMatchCounts({});
+      return;
+    }
+    let cancelled = false;
+    async function pullCounts() {
+      try {
+        const response = await fetch("/api/matches/counts", { cache: "no-store" });
+        const body = (await response.json().catch(() => ({}))) as { counts?: Record<string, number> };
+        if (!cancelled && response.ok && body.counts) setMatchCounts(body.counts);
+      } catch {
+        /* Counts stay as they were until the next check. */
+      }
+    }
+    void pullCounts();
+    const timer = window.setInterval(() => void pullCounts(), 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [unlocked]);
+
+  useEffect(() => {
+    if (!unlocked) setMatchOrder(null);
+  }, [unlocked]);
+
+  useEffect(() => {
+    setMatchOrder(null);
+  }, [office]);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("focus");
@@ -354,11 +388,16 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
                 exiting={ghosts.some((ghost) => ghost.id === order.id)}
                 pending={pendingId === order.id}
                 targeted={focus?.id === order.id}
+                matchCount={matchCounts[order.id] ?? 0}
                 onFill={() => openPlace(order)}
                 onUndo={() => void undoFill(order.id)}
                 onEdit={() => openOrder(order, order.office)}
                 onDelete={() => void deleteOrder(order.id)}
                 onCompetitor={() => void markCompetitorFilled(order.id)}
+                onMatches={() => {
+                  if (!unlocked || order.office !== office) return;
+                  setMatchOrder(order);
+                }}
               />
             ))}
           </div>
@@ -395,6 +434,9 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
       >
         <LostView embedded office={office} />
       </OfficeSheet>
+      {matchOrder && unlocked && matchOrder.office === office && (
+        <MatchesPanel order={matchOrder} office={office} open onClose={() => setMatchOrder(null)} />
+      )}
     </div>
   );
 }
