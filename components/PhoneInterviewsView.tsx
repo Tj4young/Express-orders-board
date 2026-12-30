@@ -127,6 +127,8 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
 
   useEffect(() => {
     setAuthor(storedAuthor());
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested === "today" || requested === "week" || requested === "inquiries") setTab(requested);
   }, []);
 
   useEffect(() => {

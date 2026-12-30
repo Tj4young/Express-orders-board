@@ -2,6 +2,7 @@ import type { OfficeId } from "./types";
 
 export type ZipApplicantStatus =
   | "new"
+  | "moved_to_inquiries"
   | "moved_to_pipeline"
   | "moved_to_interview"
   | "phone_interview_booked"
@@ -9,6 +10,7 @@ export type ZipApplicantStatus =
 
 export const ZIP_STATUS_LABELS: Record<ZipApplicantStatus, string> = {
   new: "New",
+  moved_to_inquiries: "In Inquiries",
   moved_to_pipeline: "Moved to pipeline",
   moved_to_interview: "Moved to interview",
   phone_interview_booked: "Phone interview booked",
@@ -29,6 +31,7 @@ export type ZipApplicant = {
   pulledAt: string;
   status: ZipApplicantStatus;
   pipelinePersonId: string | null;
+  inquiryId: string | null;
   lastTextedAt: string | null;
   lastOutboundText: string | null;
   lastTextedBy: string | null;

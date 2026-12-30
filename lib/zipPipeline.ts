@@ -4,8 +4,9 @@ import { BoardError } from "./board";
 import { getClient } from "./clientConfig";
 import { getOfficePipelineRepository } from "./iecPipelineStore";
 import { getIecRepository } from "./iecStore";
+import { getInquiryRepository } from "./inquiryStore";
 import type { OfficeId } from "./types";
-import { splitApplicantName } from "./zipApplicants";
+import { canSendZipApplicantToIec, splitApplicantName } from "./zipApplicants";
 import { getZipRepository } from "./zipStore";
 import type { ZipApplicant } from "./zipTypes";
 
@@ -23,13 +24,61 @@ export async function phonesForOffice(office: OfficeId): Promise<{ pipeline: Set
   };
 }
 
-export async function moveZipApplicantToPipeline(office: OfficeId, id: string): Promise<ZipApplicant> {
-  const zip = getZipRepository(office);
-  const state = await zip.read();
+function inquiryNames(name: string): { firstName: string; lastName: string } {
+  const names = splitApplicantName(name);
+  return {
+    firstName: names.firstName.slice(0, 40),
+    lastName: names.lastName.slice(0, 40),
+  };
+}
+
+function movedByName(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().replace(/\s+/g, " ").slice(0, 40);
+}
+
+async function loadZipApplicant(office: OfficeId, id: string): Promise<ZipApplicant> {
+  const state = await getZipRepository(office).read();
   const applicant = state.applicants.find((item) => item.id === id);
   if (!applicant) throw new BoardError("That applicant is not on this office's ZipRecruiter list.", 404);
   if (applicant.office !== office) throw new BoardError("That applicant belongs to the other office.", 409);
   if (applicant.status === "not_a_fit") throw new BoardError("That applicant is marked not a fit.");
+  return applicant;
+}
+
+export async function moveZipApplicantToInquiries(
+  office: OfficeId,
+  id: string,
+  movedBy?: unknown,
+): Promise<ZipApplicant> {
+  const applicant = await loadZipApplicant(office, id);
+  const names = inquiryNames(applicant.name);
+  const inquiries = getInquiryRepository(office);
+  const saved = await inquiries.upsert({
+    office,
+    firstName: names.firstName,
+    lastName: names.lastName,
+    phone: applicant.phone,
+    source: "ziprecruiter",
+    jobTitle: applicant.jobTitle,
+  });
+  const author = movedByName(movedBy);
+  if (author) {
+    await inquiries.addNote(saved.inquiry.id, {
+      author,
+      text: `Moved from ZipRecruiter tab by ${author}`,
+    });
+  }
+  return getZipRepository(office).setStatus(id, "moved_to_inquiries", {
+    inquiryId: saved.inquiry.id,
+  });
+}
+
+export async function moveZipApplicantToPipeline(office: OfficeId, id: string): Promise<ZipApplicant> {
+  const applicant = await loadZipApplicant(office, id);
+  if (!canSendZipApplicantToIec(office, applicant.jobTitle)) {
+    throw new BoardError("Send to IEC is only for Mesa call center, admissions, customer service, or CSR applicants.");
+  }
 
   const names = splitApplicantName(applicant.name);
   const pipelineOffice = pipelineOfficeForZip(office);
@@ -51,7 +100,7 @@ export async function moveZipApplicantToPipeline(office: OfficeId, id: string): 
 
   const interviews = pipelineOffice === "mesa" ? (await getIecRepository().read()).candidates : [];
   const inInterview = interviews.some((candidate) => candidate.phone === applicant.phone && candidate.office === pipelineOffice);
-  return zip.setStatus(id, inInterview ? "moved_to_interview" : "moved_to_pipeline", {
+  return getZipRepository(office).setStatus(id, inInterview ? "moved_to_interview" : "moved_to_pipeline", {
     pipelinePersonId: saved.person.id,
   });
 }

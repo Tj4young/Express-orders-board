@@ -14,11 +14,26 @@ import type {
 
 const STATUSES: ZipApplicantStatus[] = [
   "new",
+  "moved_to_inquiries",
   "moved_to_pipeline",
   "moved_to_interview",
   "phone_interview_booked",
   "not_a_fit",
 ];
+
+const IEC_CALL_CENTER_TITLE = /call[\s-]?center|admissions|customer[\s-]?service|\bcsr\b/i;
+
+export function isIecCallCenterJobTitle(jobTitle: string): boolean {
+  return IEC_CALL_CENTER_TITLE.test(jobTitle.trim());
+}
+
+export function canSendZipApplicantToIec(office: OfficeId, jobTitle: string): boolean {
+  return office === "mesa" && isIecCallCenterJobTitle(jobTitle);
+}
+
+export function zipInquiriesHref(office: OfficeId): string {
+  return `/${office}/interviews?tab=inquiries`;
+}
 
 export function zipRedisKey(office: OfficeId): string {
   return `express-zip-applicants:v1:${office}`;
@@ -193,6 +208,7 @@ export function upsertZipApplicant(
     pulledAt: now,
     status: "new",
     pipelinePersonId: null,
+    inquiryId: null,
     lastTextedAt: null,
     lastOutboundText: null,
     lastTextedBy: null,
@@ -212,7 +228,7 @@ export function setZipApplicantStatus(
   id: string,
   status: ZipApplicantStatus,
   clock: Clock,
-  extras: { pipelinePersonId?: string | null } = {},
+  extras: { pipelinePersonId?: string | null; inquiryId?: string | null } = {},
 ): { state: ZipOfficeState; applicant: ZipApplicant } {
   const current = state.applicants.find((applicant) => applicant.id === id);
   if (!current) throw new BoardError("That applicant is not on this office's ZipRecruiter list.", 404);
@@ -221,6 +237,7 @@ export function setZipApplicantStatus(
     ...current,
     status,
     pipelinePersonId: extras.pipelinePersonId === undefined ? current.pipelinePersonId : extras.pipelinePersonId,
+    inquiryId: extras.inquiryId === undefined ? current.inquiryId : extras.inquiryId,
     updatedAt: clock.now.toISOString(),
   };
   return {
@@ -325,6 +342,7 @@ export function normalizeZipState(raw: unknown, office: OfficeId): ZipOfficeStat
           pulledAt: typeof row.pulledAt === "string" ? row.pulledAt : new Date().toISOString(),
           status: STATUSES.includes(row.status as ZipApplicantStatus) ? (row.status as ZipApplicantStatus) : "new",
           pipelinePersonId: typeof row.pipelinePersonId === "string" ? row.pipelinePersonId : null,
+          inquiryId: typeof row.inquiryId === "string" ? row.inquiryId : null,
           lastTextedAt: typeof row.lastTextedAt === "string" ? row.lastTextedAt : null,
           lastOutboundText: typeof row.lastOutboundText === "string" ? row.lastOutboundText : null,
           lastTextedBy: typeof row.lastTextedBy === "string" ? row.lastTextedBy : null,

@@ -14,6 +14,8 @@ process.env.TEMPE_PIPELINE_FILE = path.join(mkdtempSync(path.join(tmpdir(), "zip
 process.env.IEC_STOP_FILE = path.join(mkdtempSync(path.join(tmpdir(), "zip-stop-")), "stop.json");
 process.env.ZIP_FILE_TEMPE = path.join(mkdtempSync(path.join(tmpdir(), "zip-tempe-")), "zip.json");
 process.env.ZIP_FILE_MESA = path.join(mkdtempSync(path.join(tmpdir(), "zip-mesa-")), "zip.json");
+process.env.INQUIRY_FILE_TEMPE = path.join(mkdtempSync(path.join(tmpdir(), "zip-inq-tempe-")), "inquiries.json");
+process.env.INQUIRY_FILE_MESA = path.join(mkdtempSync(path.join(tmpdir(), "zip-inq-mesa-")), "inquiries.json");
 
 import { POST as ZIP_IMPORT } from "../app/api/zip/import/route";
 import { GET as ZIP_LIST } from "../app/api/zip/applicants/route";
@@ -21,9 +23,17 @@ import { POST as ZIP_ACTION } from "../app/api/zip/applicants/[id]/route";
 import { officeZipRecruiterUrl } from "./offices";
 import { resetIecRepositoryForTests, getIecRepository } from "./iecStore";
 import { getOfficePipelineRepository, getPipelineRepository, resetPipelineStoresForTests } from "./iecPipelineStore";
+import { getInquiryRepository, resetInquiryStoresForTests } from "./inquiryStore";
 import { resetRepositoryForTests } from "./store";
 import { setWhippyClientForTests } from "./whippy";
-import { createInitialZipState, filterZipApplicants, parseCandidateUrl } from "./zipApplicants";
+import {
+  canSendZipApplicantToIec,
+  createInitialZipState,
+  filterZipApplicants,
+  isIecCallCenterJobTitle,
+  parseCandidateUrl,
+  zipInquiriesHref,
+} from "./zipApplicants";
 import { importZipApplicants } from "./zipImport";
 import { getZipRepository, resetZipStoresForTests } from "./zipStore";
 
@@ -35,11 +45,14 @@ function resetAll() {
   resetIecRepositoryForTests();
   resetPipelineStoresForTests();
   resetZipStoresForTests();
+  resetInquiryStoresForTests();
   rmSync(process.env.IEC_FILE as string, { force: true });
   rmSync(process.env.IEC_PIPELINE_FILE as string, { force: true });
   rmSync(process.env.TEMPE_PIPELINE_FILE as string, { force: true });
   rmSync(process.env.ZIP_FILE_TEMPE as string, { force: true });
   rmSync(process.env.ZIP_FILE_MESA as string, { force: true });
+  rmSync(process.env.INQUIRY_FILE_TEMPE as string, { force: true });
+  rmSync(process.env.INQUIRY_FILE_MESA as string, { force: true });
 }
 
 function sampleApplicant(overrides: Record<string, unknown> = {}) {
@@ -210,7 +223,21 @@ test("dedupe is phone plus job id, and offices never share applicants", async ()
   assert.equal(newest[0]?.appliedAt, "2026-12-29T00:00:00.000Z");
 });
 
-test("move to pipeline copies into that office only and never texts", async () => {
+test("IEC send is Mesa-only and matches call-center job titles", () => {
+  assert.equal(isIecCallCenterJobTitle("Call Center Representative"), true);
+  assert.equal(isIecCallCenterJobTitle("Admissions Rep"), true);
+  assert.equal(isIecCallCenterJobTitle("Customer Service Associate"), true);
+  assert.equal(isIecCallCenterJobTitle("CSR"), true);
+  assert.equal(isIecCallCenterJobTitle("EXAMPLE Warehouse Associate"), false);
+  assert.equal(isIecCallCenterJobTitle("General Laborer"), false);
+  assert.equal(canSendZipApplicantToIec("mesa", "Call Center Representative"), true);
+  assert.equal(canSendZipApplicantToIec("mesa", "General Laborer"), false);
+  assert.equal(canSendZipApplicantToIec("tempe", "Call Center Representative"), false);
+  assert.equal(zipInquiriesHref("mesa"), "/mesa/interviews?tab=inquiries");
+  assert.equal(zipInquiriesHref("tempe"), "/tempe/interviews?tab=inquiries");
+});
+
+test("move to inquiries copies into that office only and never texts", async () => {
   resetAll();
   let sends = 0;
   setWhippyClientForTests({
@@ -229,7 +256,14 @@ test("move to pipeline copies into that office only and never texts", async () =
       headers: zipAuth,
       body: JSON.stringify({
         office: "mesa",
-        applicants: [sampleApplicant({ name: "Avery Example", phone: "4805550188", location: "Mesa, AZ" })],
+        applicants: [
+          sampleApplicant({
+            name: "Avery Example",
+            phone: "4805550188",
+            location: "Mesa, AZ",
+            jobTitle: "General Laborer",
+          }),
+        ],
       }),
     }),
   );
@@ -238,18 +272,46 @@ test("move to pipeline copies into that office only and never texts", async () =
     new Request(`http://local/api/zip/applicants/${mesaApplicant.id}`, {
       method: "POST",
       headers: passcode,
-      body: JSON.stringify({ office: "mesa", action: "move_to_pipeline" }),
+      body: JSON.stringify({ office: "mesa", action: "move_to_inquiries", movedBy: "Alex" }),
     }),
     { params: Promise.resolve({ id: mesaApplicant.id }) },
   );
   assert.equal(moved.status, 200);
-  const mesaPipeline = await getPipelineRepository().read();
-  assert.equal(mesaPipeline.people.length, 1);
-  assert.equal(mesaPipeline.people[0]?.source, "ziprecruiter");
-  assert.equal(mesaPipeline.people[0]?.doNotAutoText, true);
-  assert.equal(mesaPipeline.people[0]?.office, "mesa");
+  const mesaInquiries = await getInquiryRepository("mesa").read();
+  assert.equal(mesaInquiries.inquiries.length, 1);
+  assert.equal(mesaInquiries.inquiries[0]?.source, "ziprecruiter");
+  assert.equal(mesaInquiries.inquiries[0]?.firstName, "Avery");
+  assert.equal(mesaInquiries.inquiries[0]?.lastName, "Example");
+  assert.equal(mesaInquiries.inquiries[0]?.jobTitle, "General Laborer");
+  assert.equal(mesaInquiries.inquiries[0]?.office, "mesa");
+  assert.equal(mesaInquiries.inquiries[0]?.notes[0]?.text, "Moved from ZipRecruiter tab by Alex");
+  assert.equal((await getInquiryRepository("tempe").read()).inquiries.length, 0);
+  assert.equal((await getPipelineRepository().read()).people.length, 0);
   assert.equal((await getOfficePipelineRepository("tempe").read()).people.length, 0);
-  assert.equal((await getZipRepository("mesa").read()).applicants[0]?.status, "moved_to_pipeline");
+  assert.equal((await getZipRepository("mesa").read()).applicants[0]?.status, "moved_to_inquiries");
+  assert.equal((await getZipRepository("mesa").read()).applicants[0]?.inquiryId, mesaInquiries.inquiries[0]?.id);
+
+  const again = await ZIP_ACTION(
+    new Request(`http://local/api/zip/applicants/${mesaApplicant.id}`, {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify({ office: "mesa", action: "move_to_inquiries" }),
+    }),
+    { params: Promise.resolve({ id: mesaApplicant.id }) },
+  );
+  assert.equal(again.status, 200);
+  assert.equal((await getInquiryRepository("mesa").read()).inquiries.length, 1);
+
+  const industrialIec = await ZIP_ACTION(
+    new Request(`http://local/api/zip/applicants/${mesaApplicant.id}`, {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify({ office: "mesa", action: "send_to_iec" }),
+    }),
+    { params: Promise.resolve({ id: mesaApplicant.id }) },
+  );
+  assert.equal(industrialIec.status, 400);
+  assert.equal((await getPipelineRepository().read()).people.length, 0);
 
   await ZIP_IMPORT(
     new Request("http://local/api/zip/import", {
@@ -263,15 +325,80 @@ test("move to pipeline copies into that office only and never texts", async () =
     new Request(`http://local/api/zip/applicants/${tempeApplicant.id}`, {
       method: "POST",
       headers: passcode,
-      body: JSON.stringify({ office: "tempe", action: "move_to_pipeline" }),
+      body: JSON.stringify({ office: "tempe", action: "move_to_inquiries", movedBy: "Ivonne" }),
     }),
     { params: Promise.resolve({ id: tempeApplicant.id }) },
   );
   assert.equal(tempeMoved.status, 200);
-  assert.equal((await getOfficePipelineRepository("tempe").read()).people[0]?.office, "tempe");
-  assert.equal((await getPipelineRepository().read()).people.length, 1);
+  assert.equal((await getInquiryRepository("tempe").read()).inquiries[0]?.office, "tempe");
+  assert.equal((await getInquiryRepository("mesa").read()).inquiries.length, 1);
+  assert.equal((await getZipRepository("tempe").read()).applicants[0]?.status, "moved_to_inquiries");
+
+  const tempeIec = await ZIP_ACTION(
+    new Request(`http://local/api/zip/applicants/${tempeApplicant.id}`, {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify({ office: "tempe", action: "send_to_iec" }),
+    }),
+    { params: Promise.resolve({ id: tempeApplicant.id }) },
+  );
+  assert.equal(tempeIec.status, 400);
+  assert.equal((await getOfficePipelineRepository("tempe").read()).people.length, 0);
   assert.equal(sends, 0);
   assert.equal((await getIecRepository().read()).candidates.length, 0);
+  setWhippyClientForTests(null);
+});
+
+test("Mesa call-center applicants can still go to the IEC pipeline", async () => {
+  resetAll();
+  let sends = 0;
+  setWhippyClientForTests({
+    async listChannels() {
+      return [{ id: "ch", name: "Mesa", phone: "+14805550000" }];
+    },
+    async sendSms() {
+      sends += 1;
+      return { id: "msg-zip-iec" };
+    },
+  });
+
+  await ZIP_IMPORT(
+    new Request("http://local/api/zip/import", {
+      method: "POST",
+      headers: zipAuth,
+      body: JSON.stringify({
+        office: "mesa",
+        applicants: [
+          sampleApplicant({
+            name: "Jordan Example",
+            phone: "4805550166",
+            location: "Mesa, AZ",
+            jobId: "job-call-center",
+            jobTitle: "Call Center Representative",
+          }),
+        ],
+      }),
+    }),
+  );
+  const mesaApplicant = (await getZipRepository("mesa").read()).applicants[0]!;
+  const moved = await ZIP_ACTION(
+    new Request(`http://local/api/zip/applicants/${mesaApplicant.id}`, {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify({ office: "mesa", action: "send_to_iec" }),
+    }),
+    { params: Promise.resolve({ id: mesaApplicant.id }) },
+  );
+  assert.equal(moved.status, 200);
+  const mesaPipeline = await getPipelineRepository().read();
+  assert.equal(mesaPipeline.people.length, 1);
+  assert.equal(mesaPipeline.people[0]?.source, "ziprecruiter");
+  assert.equal(mesaPipeline.people[0]?.doNotAutoText, true);
+  assert.equal(mesaPipeline.people[0]?.office, "mesa");
+  assert.equal((await getOfficePipelineRepository("tempe").read()).people.length, 0);
+  assert.equal((await getInquiryRepository("mesa").read()).inquiries.length, 0);
+  assert.equal((await getZipRepository("mesa").read()).applicants[0]?.status, "moved_to_pipeline");
+  assert.equal(sends, 0);
   setWhippyClientForTests(null);
 });
 
