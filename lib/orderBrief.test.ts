@@ -21,7 +21,9 @@ import {
   briefCacheKey,
   briefFromModel,
   companySearchUrl,
+  fallbackPitch,
   safeCompanyWebsite,
+  safePitch,
 } from "./orderBrief";
 import { setOrderBriefClientForTests } from "./orderBriefGenerate";
 import { resetRepositoryForTests } from "./store";
@@ -110,6 +112,16 @@ const GOOD_PAYLOAD = {
     "Comfortable with RF scanners or order tickets",
     "Reliable attendance on 1st shift",
   ],
+  playbook: {
+    screeningQuestions: [
+      "Have you picked or packed warehouse orders before?",
+      "Can you work 1st shift and stand for most of the day?",
+      "Are you comfortable using a scanner or pick ticket?",
+    ],
+    dealBreakers: ["Cannot work 1st shift", "No warehouse experience and unwilling to learn"],
+    sourcing: ["Indeed / ZipRecruiter: picker packer Tempe", "Related roles: warehouse associate, shipping clerk"],
+    pitch: "We're hiring a Picker / Packer at Avnet, $18.75/hr, 1st Shift.",
+  },
 };
 
 test("unsafe or unconfident websites fall back to a Google search for the company and city", () => {
@@ -146,7 +158,36 @@ test("cache keys stay office-specific and change when the job title changes", ()
   const renamed = briefCacheKey("tempe", "ord-1", "Shipping Associate", "Avnet");
   assert.notEqual(tempe, mesa);
   assert.notEqual(tempe, renamed);
-  assert.match(tempe, /^express-order-brief:v1:tempe:ord-1:/);
+  assert.match(tempe, /^express-order-brief:v2:tempe:ord-1:/);
+});
+
+test("playbook stays job-specific and never keeps an invented pay rate", () => {
+  const brief = briefFromModel(JSON.stringify(GOOD_PAYLOAD), sampleOrder());
+  assert.equal(brief.playbook.screeningQuestions.length, 3);
+  assert.match(brief.playbook.sourcing[0] ?? "", /Indeed/);
+  assert.equal(brief.playbook.pitch, GOOD_PAYLOAD.playbook.pitch);
+
+  assert.equal(
+    safePitch("We're hiring a picker at $22/hr.", sampleOrder()),
+    fallbackPitch(sampleOrder()),
+  );
+  assert.equal(
+    safePitch("Great warehouse job paying $18.75/hr.", sampleOrder({ payRate: "" })),
+    fallbackPitch(sampleOrder({ payRate: "" })),
+  );
+  assert.doesNotMatch(fallbackPitch(sampleOrder({ payRate: "" })), /\$/);
+
+  assert.throws(
+    () =>
+      briefFromModel(
+        JSON.stringify({
+          ...GOOD_PAYLOAD,
+          playbook: { screeningQuestions: ["Too short"], dealBreakers: [], sourcing: [] },
+        }),
+        sampleOrder(),
+      ),
+    /usable order brief/,
+  );
 });
 
 test("the brief route needs the passcode, stays inside one office, and caches the first generation", async () => {
@@ -167,11 +208,19 @@ test("the brief route needs the passcode, stays inside one office, and caches th
   const first = await GET(new Request(`http://local/api/orders/${id}/brief?office=tempe`, { headers: passcode }), {
     params: Promise.resolve({ id }),
   });
-  const firstBody = (await first.json()) as { cached?: boolean; office?: string; websiteKind?: string; error?: string };
+  const firstBody = (await first.json()) as {
+    cached?: boolean;
+    office?: string;
+    websiteKind?: string;
+    error?: string;
+    playbook?: { screeningQuestions?: string[]; pitch?: string };
+  };
   assert.equal(first.status, 200, firstBody.error);
   assert.equal(firstBody.cached, false);
   assert.equal(firstBody.office, "tempe");
   assert.equal(firstBody.websiteKind, "site");
+  assert.equal(firstBody.playbook?.screeningQuestions?.length, 3);
+  assert.match(firstBody.playbook?.pitch ?? "", /\$18\.75\/hr/);
   assert.equal(calls.count, 1);
 
   const second = await GET(new Request(`http://local/api/orders/${id}/brief?office=tempe`, { headers: passcode }), {

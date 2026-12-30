@@ -4,6 +4,13 @@ import type { OfficeId, Order } from "./types";
 
 export type OrderBriefWebsiteKind = "site" | "search";
 
+export type RecruiterPlaybook = {
+  screeningQuestions: string[];
+  dealBreakers: string[];
+  sourcing: string[];
+  pitch: string;
+};
+
 export type OrderBrief = {
   office: OfficeId;
   orderId: string;
@@ -14,6 +21,7 @@ export type OrderBrief = {
   websiteLabel: string;
   websiteKind: OrderBriefWebsiteKind;
   idealCandidate: string[];
+  playbook: RecruiterPlaybook;
   generatedAt: string;
 };
 
@@ -44,7 +52,7 @@ export function normalizeBriefText(value: string): string {
 /** Cache identity: office + order id + job title. Client is included so a rename regenerates company notes. */
 export function briefCacheKey(office: OfficeId, orderId: string, position: string, client: string): string {
   return [
-    "express-order-brief:v1",
+    "express-order-brief:v2",
     office,
     orderId,
     encodeURIComponent(normalizeBriefText(position)),
@@ -156,6 +164,8 @@ export function briefFromModel(raw: string, order: Order, generatedAt = new Date
     throw new BoardError("The assistant didn't return a usable order brief. Try Refresh.", 502);
   }
 
+  const playbook = parsePlaybook(row.playbook ?? row.recruiterPlaybook, order);
+
   const confident = asBoolean(row.websiteConfident ?? row.confidentWebsite);
   const site = confident ? safeCompanyWebsite(row.websiteUrl ?? row.website) : null;
   const fallback = searchLinkFor(order);
@@ -170,12 +180,76 @@ export function briefFromModel(raw: string, order: Order, generatedAt = new Date
     websiteLabel: site ? `${order.client} website` : fallback.label,
     websiteKind: site ? "site" : "search",
     idealCandidate,
+    playbook,
     generatedAt,
   };
 }
 
+function clipList(value: unknown, max: number, itemMax: number): string[] {
+  const items = Array.isArray(value) ? value : [];
+  return items
+    .map((item) => clip(item, itemMax))
+    .filter((item) => item.length >= 8)
+    .filter((item, index, list) => list.indexOf(item) === index)
+    .slice(0, max);
+}
+
+function inventedPay(text: string, order: Order): boolean {
+  const amounts = text.match(/\$\s?\d[\d,]*(?:\.\d{1,2})?/g) ?? [];
+  if (amounts.length === 0) return false;
+  const allowed = order.payRate.replace(/\s+/g, "").toLowerCase();
+  if (!allowed) return true;
+  return amounts.some((amount) => !allowed.includes(amount.replace(/\s+/g, "").toLowerCase()));
+}
+
+export function fallbackPitch(order: Order): string {
+  const pay = order.payRate.trim();
+  const shift = order.shift.trim();
+  const bits = [`${order.position} at ${order.client}`];
+  if (pay) bits.push(pay);
+  if (shift) bits.push(shift);
+  return `We're hiring a ${bits.join(", ")}.`;
+}
+
+export function safePitch(raw: unknown, order: Order): string {
+  const pitch = clip(raw, 220);
+  if (pitch.length < 12 || inventedPay(pitch, order)) return fallbackPitch(order);
+  return pitch;
+}
+
+function parsePlaybook(raw: unknown, order: Order): RecruiterPlaybook {
+  const row = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const screeningQuestions = clipList(row.screeningQuestions ?? row.questions, 5, 180);
+  const dealBreakers = clipList(row.dealBreakers ?? row.redFlags, 6, 160);
+  const sourcing = clipList(row.sourcing ?? row.whereToFind ?? row.candidateSources, 6, 180);
+  if (screeningQuestions.length < 3 || dealBreakers.length < 2 || sourcing.length < 2) {
+    throw new BoardError("The assistant didn't return a usable order brief. Try Refresh.", 502);
+  }
+  return {
+    screeningQuestions,
+    dealBreakers,
+    sourcing,
+    pitch: safePitch(row.pitch ?? row.sellLine, order),
+  };
+}
+
+export function briefHasPlaybook(brief: OrderBrief): boolean {
+  return Boolean(
+    brief.playbook &&
+      Array.isArray(brief.playbook.screeningQuestions) &&
+      brief.playbook.screeningQuestions.length >= 3 &&
+      Array.isArray(brief.playbook.dealBreakers) &&
+      brief.playbook.dealBreakers.length >= 2 &&
+      Array.isArray(brief.playbook.sourcing) &&
+      brief.playbook.sourcing.length >= 2 &&
+      typeof brief.playbook.pitch === "string" &&
+      brief.playbook.pitch.length >= 12,
+  );
+}
+
 export function briefMatchesOrder(brief: OrderBrief, order: Order): boolean {
   return (
+    briefHasPlaybook(brief) &&
     brief.office === order.office &&
     brief.orderId === order.id &&
     normalizeBriefText(brief.position) === normalizeBriefText(order.position) &&

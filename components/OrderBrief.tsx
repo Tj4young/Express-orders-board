@@ -111,6 +111,36 @@ export function OrderBrief({ order }: Props) {
                   ))}
                 </ul>
               </section>
+              <section className="order-brief-playbook" data-testid="order-brief-playbook">
+                <h4>Recruiter playbook</h4>
+                <details open>
+                  <summary>Phone screen</summary>
+                  <ul>
+                    {brief.playbook.screeningQuestions.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </details>
+                <details>
+                  <summary>Deal-breakers</summary>
+                  <ul>
+                    {brief.playbook.dealBreakers.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </details>
+                <details>
+                  <summary>Where to find candidates</summary>
+                  <ul>
+                    {brief.playbook.sourcing.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </details>
+                <p className="order-brief-pitch">
+                  <strong>Pitch:</strong> {brief.playbook.pitch}
+                </p>
+              </section>
               <button
                 className="btn btn-ghost order-brief-refresh"
                 type="button"

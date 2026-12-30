@@ -6,6 +6,7 @@ export type LlmClient = {
     messages: LlmMessage[];
     tools: ToolDefinition[];
     onDelta?: (text: string) => void;
+    maxTokens?: number;
   }) => Promise<LlmTurn>;
 };
 
@@ -58,7 +59,7 @@ async function readError(response: Response): Promise<never> {
 
 export function createProviderClient(config: AssistantConfig): LlmClient {
   return {
-    async complete({ messages, tools, onDelta }) {
+    async complete({ messages, tools, onDelta, maxTokens }) {
       let response: Response;
       try {
         response = await fetch(`${config.baseUrl}/chat/completions`, {
@@ -72,7 +73,7 @@ export function createProviderClient(config: AssistantConfig): LlmClient {
             messages: toOpenAiMessages(messages),
             ...(tools.length > 0 ? { tools, tool_choice: "auto" } : {}),
             temperature: 0.2,
-            max_tokens: 800,
+            max_tokens: maxTokens ?? 800,
             stream: Boolean(onDelta),
           }),
           cache: "no-store",

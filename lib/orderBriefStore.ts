@@ -5,7 +5,7 @@ import path from "path";
 
 import { BoardError } from "./board";
 import { readJsonFile, redisCommand, redisEnv, withFileLock, writeJsonFile } from "./kvStore";
-import { briefCacheKey, briefMatchesOrder, type OrderBrief } from "./orderBrief";
+import { briefCacheKey, briefHasPlaybook, briefMatchesOrder, type OrderBrief } from "./orderBrief";
 import type { Order } from "./types";
 
 type BriefFile = {
@@ -27,6 +27,7 @@ function parseStored(raw: unknown): OrderBrief | null {
   if (row.office !== "tempe" && row.office !== "mesa") return null;
   if (typeof row.orderId !== "string" || typeof row.companySummary !== "string") return null;
   if (!Array.isArray(row.idealCandidate)) return null;
+  if (!briefHasPlaybook(row)) return null;
   return row;
 }
 

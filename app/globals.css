@@ -1557,6 +1557,21 @@ a { color: var(--express); }
 .order-brief-body li { color: var(--charcoal); font-size: 0.95rem; }
 .order-brief-body li + li { margin-top: 4px; }
 .order-brief-body a { font-weight: 700; }
+.order-brief-playbook { display: flex; flex-direction: column; gap: 6px; }
+.order-brief-playbook details {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: #f8fafc;
+}
+.order-brief-playbook summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--express-dark);
+}
+.order-brief-playbook details ul { margin-top: 6px; }
+.order-brief-pitch { margin: 2px 0 0; font-size: 0.92rem; }
 .order-brief-refresh { align-self: flex-start; min-height: 36px; padding: 6px 10px; }
 .order-brief-skeleton span {
   display: block;
