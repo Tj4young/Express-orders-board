@@ -1,4 +1,4 @@
-import { parseListFilters } from "@/lib/iec";
+import { paginateCandidates, parseListFilters, todayPhoenix } from "@/lib/iec";
 import { sendDueEventMessages } from "@/lib/iecSend";
 import { getIecRepository } from "@/lib/iecStore";
 import { fail, ok, readJson, requireEditor } from "@/lib/http";
@@ -7,11 +7,20 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const filters = parseListFilters(new URL(request.url).searchParams);
+    const search = new URL(request.url).searchParams;
+    const filters = parseListFilters(search);
     const repo = getIecRepository();
     const state = await repo.read();
+    const paginate = search.has("page") || search.has("window") || search.has("pageSize") || search.has("q");
+    if (!paginate) {
+      return ok({
+        candidates: await repo.list(filters),
+        updatedAt: state.updatedAt,
+      });
+    }
+    const page = paginateCandidates(state.candidates, { ...filters, window: filters.window ?? "recent" }, todayPhoenix());
     return ok({
-      candidates: await repo.list(filters),
+      ...page,
       updatedAt: state.updatedAt,
     });
   } catch (error) {

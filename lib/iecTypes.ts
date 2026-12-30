@@ -17,7 +17,9 @@ export type IecMessageKey =
   | "notSelected"
   | "interviewNoShow";
 
-export type IecMessageSendStatus = "not_sent" | "queued" | "sent" | "failed";
+export type IecMessageSendStatus = "not_sent" | "queued" | "sent" | "failed" | "skipped";
+
+export type IecCandidateSource = "staff" | "import" | "pipeline";
 
 export type IecStage =
   | "express_scheduled"
@@ -89,6 +91,10 @@ export type IecCandidate = {
   activity: IecActivity[];
   createdAt: string;
   updatedAt: string;
+  source: IecCandidateSource;
+  /** When true, cron, event sends, and reply handlers never auto-text. Staff can still tap Send now. */
+  doNotAutoText: boolean;
+  doNotText: boolean;
 };
 
 export type IecInfo = {
@@ -157,8 +163,24 @@ export type IecPipelineState = {
   updatedAt: string;
 };
 
+export type IecListWindow = "recent" | "past" | "all";
+
 export type IecListFilters = {
   stage?: IecStage | "all";
   office?: OfficeId | "all";
   iecDate?: string;
+  window?: IecListWindow;
+  query?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export type IecListPage = {
+  candidates: IecCandidate[];
+  total: number;
+  page: number;
+  pageSize: number;
+  window: IecListWindow;
+  statsCandidates: IecCandidate[];
+  upcoming: IecCandidate[];
 };

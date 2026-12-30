@@ -5,6 +5,10 @@ import {
   upcomingIecInterviewDays,
 } from "../iec";
 import { readIecInfo } from "../iecInfoStore";
+import { previewBulkRecipients, sendPipelineBulk } from "../iecBulkSend";
+import { previewPipelineMessage } from "../iecBulkGuards";
+import { previewAssistantPipelineImport } from "../iecImport";
+import { getPipelineRepository } from "../iecPipelineStore";
 import { getIecRepository } from "../iecStore";
 import { getRepository } from "../store";
 import type { IecCandidate, IecStage } from "../iecTypes";
@@ -84,6 +88,52 @@ export async function loadIecAdapter(): Promise<IecAdapter | null> {
     async updateCandidate(id, body) {
       const updated = await getIecRepository().update(id, body);
       return asView(updated.candidate);
+    },
+    async previewPipelineText(message) {
+      const preview = await previewBulkRecipients({ tab: "all" });
+      const rendered = previewPipelineMessage(message, "");
+      if (rendered.error) throw new Error(rendered.error);
+      return { count: preview.count, preview: rendered.body, skipped: preview.skipped };
+    },
+    async sendPipelineText(message) {
+      const result = await sendPipelineBulk({ body: message, tab: "all" });
+      return { sent: result.sent, skipped: result.skipped, queued: result.queued };
+    },
+    async previewPipelineImport(rows) {
+      const pipeline = await getPipelineRepository().read();
+      const candidates = await getIecRepository().read();
+      return previewAssistantPipelineImport(
+        rows,
+        new Set(pipeline.people.map((person) => person.phone)),
+        new Set(candidates.candidates.map((candidate) => candidate.phone)),
+      );
+    },
+    async importPipelineRows(rows) {
+      const pipeline = await getPipelineRepository().read();
+      const candidates = await getIecRepository().read();
+      const preview = previewAssistantPipelineImport(
+        rows,
+        new Set(pipeline.people.map((person) => person.phone)),
+        new Set(candidates.candidates.map((candidate) => candidate.phone)),
+      );
+      let added = 0;
+      for (const row of preview.adds) {
+        await getPipelineRepository().upsert(
+          {
+            firstName: row.firstName,
+            lastName: row.lastName,
+            phone: row.phone,
+            email: row.email,
+            positionInterest: row.positionInterest,
+            notes: row.notes,
+            office: "mesa",
+            source: "assistant",
+          },
+          { source: "assistant" },
+        );
+        added += 1;
+      }
+      return { added, skipped: preview.duplicates.length + preview.bad.length };
     },
   };
 }

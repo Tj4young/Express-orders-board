@@ -48,6 +48,8 @@ export type IecRepository = {
     intent: "yes" | "no" | "other",
     stage: "interview" | "hire" | null,
   ): Promise<IecCandidate | null>;
+  writeState(state: IecPipelineState): Promise<void>;
+  markDoNotText(phone: string): Promise<void>;
 };
 
 function clock(): Clock {
@@ -230,6 +232,23 @@ function repository(
     applyReply: async (phone, text, intent, stage) => {
       const result = await locked((state, now) => applyInboundReply(state, phone, text, intent, stage, now));
       return result.candidate;
+    },
+    writeState: async (state) => {
+      await locked(() => state);
+    },
+    markDoNotText: async (phone) => {
+      await locked((state, now) => {
+        const digits = phone.replace(/\D/g, "").slice(-10);
+        return {
+          ...state,
+          updatedAt: now.now.toISOString(),
+          candidates: state.candidates.map((candidate) =>
+            candidate.phone.replace(/\D/g, "").slice(-10) === digits
+              ? { ...candidate, doNotText: true, updatedAt: now.now.toISOString() }
+              : candidate,
+          ),
+        };
+      });
     },
   };
 }

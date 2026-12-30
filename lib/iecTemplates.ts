@@ -1,3 +1,4 @@
+import { getClient } from "./clientConfig";
 import { DEFAULT_IEC_INFO, IEC_PUBLIC_URL } from "./iecInfo";
 import type { IecCandidate, IecInfo, IecMessageKey } from "./iecTypes";
 
@@ -8,26 +9,7 @@ const GSM_BASIC =
   "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
 const GSM_EXT = "^{}\\[~]|€";
 
-export const IEC_MESSAGE_TEMPLATES: Record<IecMessageKey, string> = {
-  expressConfirmation:
-    "Hi {first}, Express here! Your interview with us is {expressDay} {expressDate} at {expressTime}, 849 N Dobson Rd #107 Mesa. Bring 2 forms of ID. Reply YES to confirm",
-  iecConfirmation:
-    "Hi {first}, IEC group interview {iecDay} {iecDate} at {iecTime}. Ask for Nicole. Info: {link} Reply YES to confirm",
-  reminder:
-    "Hi {first}, reminder: IEC group interview tomorrow {iecTime}, 1352 W Southern Ave Ste 1 (black door). Arrive 15 min early. Reply YES to confirm",
-  reminderMorning:
-    "Hi {first}, reminder: IEC group interview today {iecTime}, 1352 W Southern Ave Ste 1 (black door). Arrive 15 min early. Reply YES to confirm",
-  hireConfirmation:
-    "Congrats {first}! IEC selected you. Start {startDate}, arrive 7:45, ask for Brittney. Info: {link} Reply YES",
-  startReminder:
-    "Hi {first}, see you tomorrow! IEC start 8 AM, arrive by 7:45, ask for Brittney. 1352 W Southern Ave Ste 1. Reply YES to confirm",
-  startDayReminder:
-    "Good morning {first}! Today's your first day at IEC. Arrive by 7:45, ask for Brittney. Reply YES when you're on your way",
-  notSelected:
-    "Hi {first}, thanks for interviewing with IEC. They went with other candidates this time, but we have more openings. Reply if you'd like to hear about them",
-  interviewNoShow:
-    "Hi {first}, we missed you at the IEC interview today. Reply if you'd still like to be considered for a future group",
-};
+export const IEC_MESSAGE_TEMPLATES: Record<IecMessageKey, string> = getClient("iec").textTemplates;
 
 export const IEC_MESSAGE_LABELS: Record<IecMessageKey, string> = {
   expressConfirmation: "Express interview confirmation",

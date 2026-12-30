@@ -34,6 +34,8 @@ const WRITE_TOOLS = new Set([
   "propose_add_iec_candidate",
   "propose_update_iec_confirmation",
   "propose_set_iec_outcome",
+  "propose_text_iec_pipeline",
+  "propose_import_iec_pipeline",
 ]);
 
 export function isWriteTool(name: string): boolean {
@@ -303,6 +305,49 @@ export function assistantTools(iecAvailable: boolean): ToolDefinition[] {
             candidateId: { type: "string" },
             name: { type: "string" },
             confirmationStatus: { type: "string", enum: ["pending", "confirmed", "declined"] },
+          },
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "list_iec_pipeline",
+        description: "List IEC pipeline people spoken to but not yet scheduled. Filter by tab or name.",
+        parameters: {
+          type: "object",
+          properties: {
+            tab: { type: "string", enum: ["active", "interested", "not_interested", "no_reply", "all"] },
+            query: { type: "string" },
+          },
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "propose_text_iec_pipeline",
+        description:
+          "Draft a text to IEC pipeline candidates. Does not send until staff confirm. Message must be GSM-7, one segment, no emoji, no call-the-office wording. Use {first} for the first name.",
+        parameters: {
+          type: "object",
+          required: ["message"],
+          properties: {
+            message: { type: "string", description: "SMS body. Use {first} for the first name." },
+          },
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "propose_import_iec_pipeline",
+        description: "Propose adding spreadsheet rows to the IEC pipeline. Does not save or text until staff confirm.",
+        parameters: {
+          type: "object",
+          required: ["rows"],
+          properties: {
+            rows: { type: "array", items: { type: "object" } },
           },
         },
       },
@@ -615,6 +660,27 @@ export async function runReadTool(
     return runtime.iec.getInfo();
   }
 
+  if (name === "list_iec_pipeline") {
+    const { getPipelineRepository } = await import("../iecPipelineStore");
+    const { filterPipeline, pipelineName } = await import("../iecPipeline");
+    const tab = textArg(args, "tab") || "all";
+    const people = filterPipeline((await getPipelineRepository().read()).people, {
+      tab: tab as "active" | "interested" | "not_interested" | "no_reply" | "all",
+      query: textArg(args, "query"),
+    });
+    return {
+      count: people.length,
+      people: people.slice(0, 40).map((person) => ({
+        id: person.id,
+        name: pipelineName(person),
+        phone: person.phone,
+        status: person.status,
+        replyClass: person.replyClass,
+        positionInterest: person.positionInterest,
+      })),
+    };
+  }
+
   throw new BoardError("Unknown assistant tool.");
 }
 
@@ -836,6 +902,45 @@ export async function proposeWrite(
     );
   }
 
+  if (name === "propose_text_iec_pipeline") {
+    if (!runtime.iec?.previewPipelineText) throw new BoardError("IEC tools are not available on this site yet.");
+    const message = textArg(args, "message");
+    const preview = await runtime.iec.previewPipelineText(message);
+    return pending(
+      name,
+      { message },
+      "Text IEC pipeline",
+      `Send a text to ${preview.count} IEC pipeline candidate${preview.count === 1 ? "" : "s"}.`,
+      [
+        `Recipients: ${preview.count}`,
+        `Skipped: ${preview.skipped}`,
+        `Preview: ${preview.preview}`,
+        "Nothing sends until you tap Confirm.",
+      ],
+      runtime.now,
+    );
+  }
+
+  if (name === "propose_import_iec_pipeline") {
+    if (!runtime.iec?.previewPipelineImport) throw new BoardError("IEC tools are not available on this site yet.");
+    const rows = Array.isArray(args.rows) ? (args.rows as Record<string, string>[]) : [];
+    const preview = await runtime.iec.previewPipelineImport(rows);
+    return pending(
+      name,
+      { rows },
+      "Import pipeline spreadsheet",
+      `Add ${preview.adds.length} people to the IEC pipeline.`,
+      [
+        `Adds: ${preview.adds.length}`,
+        `Duplicates skipped: ${preview.duplicates.length}`,
+        `Bad rows: ${preview.bad.length}`,
+        ...preview.adds.slice(0, 8).map((row) => `Add ${row.firstName} ${row.lastName} ${row.phone}`.trim()),
+        "Import never sends a text.",
+      ],
+      runtime.now,
+    );
+  }
+
   if (name === "propose_set_iec_outcome") {
     const candidate = await findCandidate(runtime, args);
     const outcome = textArg(args, "outcome");
@@ -896,6 +1001,16 @@ export async function executeConfirmedWrite(runtime: AssistantRuntime, pendingWr
     const candidate = await runtime.iec.updateCandidate(id, { confirmationStatus: args.confirmationStatus });
     return { candidate };
   }
+  if (tool === "propose_text_iec_pipeline") {
+    if (!runtime.iec?.sendPipelineText) throw new BoardError("IEC tools are not available on this site yet.");
+    const message = typeof args.message === "string" ? args.message : "";
+    return runtime.iec.sendPipelineText(message);
+  }
+  if (tool === "propose_import_iec_pipeline") {
+    if (!runtime.iec?.importPipelineRows) throw new BoardError("IEC tools are not available on this site yet.");
+    const rows = Array.isArray(args.rows) ? (args.rows as Record<string, string>[]) : [];
+    return runtime.iec.importPipelineRows(rows);
+  }
   if (tool === "propose_set_iec_outcome") {
     const id = typeof args.candidateId === "string" ? args.candidateId : "";
     const patch: Record<string, unknown> = { outcome: args.outcome };
@@ -916,6 +1031,8 @@ export function toolStatusLabel(name: string): string {
   if (name.startsWith("list_iec") || name.startsWith("get_iec") || name.startsWith("get_upcoming_iec")) {
     return "Checking IEC…";
   }
+  if (name === "propose_text_iec_pipeline") return "Drafting the pipeline text…";
+  if (name === "propose_import_iec_pipeline") return "Checking the spreadsheet…";
   if (isWriteTool(name)) return "Preparing a confirmation…";
   return "Looking that up…";
 }

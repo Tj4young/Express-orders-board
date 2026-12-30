@@ -13,6 +13,7 @@ const SUGGESTIONS = [
   "What orders are open in Mesa?",
   "Who filled the most this month?",
   "Who's confirmed for Thursday's IEC interview?",
+  "Send a text to all IEC pipeline candidates",
 ];
 
 type Confirmation = {
@@ -58,6 +59,7 @@ export function TeamAssistant() {
   const [configured, setConfigured] = useState(true);
   const [demo, setDemo] = useState(false);
   const logRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const primed = useRef(false);
 
   const hideForBattleTv = pathname === "/battle" && fullscreen;
@@ -188,6 +190,36 @@ export function TeamAssistant() {
           item.id === assistantId && item.kind === "assistant" ? { ...item, text: message } : item,
         ),
       );
+    } finally {
+      setBusy(false);
+      setStatus("");
+    }
+  }
+
+  async function attachFile(file: File) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setStatus("Reading the spreadsheet…");
+    setItems((current) => [...current, { id: newId(), kind: "user", text: `Attached ${file.name}` }]);
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const response = await fetch("/api/assistant/attach", { method: "POST", body });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; confirmation?: Confirmation };
+      if (!response.ok || !payload.confirmation) throw new Error(payload.error || "That spreadsheet didn't parse.");
+      const confirmation = payload.confirmation;
+      setItems((current) => [
+        ...current,
+        { id: newId(), kind: "confirmation", confirmation, status: "pending" },
+        {
+          id: newId(),
+          kind: "assistant",
+          text: "Review the preview card. Nothing is added until you tap Confirm. Import never sends a text.",
+        },
+      ]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "That spreadsheet didn't parse.");
     } finally {
       setBusy(false);
       setStatus("");
@@ -339,6 +371,27 @@ export function TeamAssistant() {
                 void send(draft);
               }}
             >
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                hidden
+                data-testid="assistant-attach-input"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void attachFile(file);
+                }}
+              />
+              <button
+                className="btn btn-ghost"
+                type="button"
+                data-testid="assistant-attach"
+                disabled={busy}
+                onClick={() => fileRef.current?.click()}
+              >
+                Attach
+              </button>
               <textarea
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}

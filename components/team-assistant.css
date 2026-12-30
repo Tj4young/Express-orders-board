@@ -151,6 +151,11 @@
   padding: 12px 16px 16px;
   border-top: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.92);
+  align-items: flex-end;
+}
+.assistant-compose .btn-ghost {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .assistant-compose textarea {
   flex: 1;

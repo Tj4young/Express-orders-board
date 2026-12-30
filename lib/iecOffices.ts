@@ -1,9 +1,12 @@
+import { getClient } from "./clientConfig";
 import type { OfficeId } from "./types";
 import type { IecPositionType } from "./iecTypes";
 
+const IEC = getClient("iec");
+
 /**
  * Office-specific copy for IEC texts. Tempe address and email stay blank until
- * that office supplies them.
+ * that office supplies them. IEC itself is Mesa only.
  */
 export const EXPRESS_IEC_OFFICES: Record<
   OfficeId,
@@ -17,9 +20,9 @@ export const EXPRESS_IEC_OFFICES: Record<
 > = {
   mesa: {
     officeName: "Express Employment Mesa",
-    address: "849 N. Dobson Rd. #107 Mesa AZ 85201",
-    addressNote: "(Located inside the Mesa Riverview Complex)",
-    email: "Jobs.MesaAz@expresspros.com",
+    address: IEC.expressOfficeAddress,
+    addressNote: IEC.expressOfficeAddressNote,
+    email: IEC.expressOfficeEmail,
     signoffOffice: "Express Employment Mesa",
   },
   tempe: {
@@ -32,35 +35,31 @@ export const EXPRESS_IEC_OFFICES: Record<
 };
 
 export const IEC_SITE = {
-  name: "International Education Corporation",
-  interviewAddress:
-    "1352 W Southern Ave, Suite #1 Mesa, Arizona 85202 (last suite on the right side of the complex, look for the black door)",
-  startAddress: "1352 W Southern Ave, Mesa, Arizona 85202",
+  name: IEC.name,
+  interviewAddress: IEC.interviewAddress,
+  startAddress: IEC.startAddress,
   startAddressShort: "1352 W Southern Ave, Mesa",
 };
 
-export const IEC_POSITION_TYPES: { id: IecPositionType; label: string }[] = [
-  { id: "gen_csr", label: "Gen CSR" },
-  { id: "admissions", label: "Admissions" },
-  { id: "financial_aid", label: "Financial Aid" },
-  { id: "collections", label: "Collections" },
-  { id: "other", label: "Other" },
-];
+export const IEC_POSITION_TYPES: { id: IecPositionType; label: string }[] = IEC.positions.map((item) => ({
+  id: item.id,
+  label: item.label,
+}));
 
 export const IEC_DEFAULT_PAY: Record<IecPositionType, string> = {
-  gen_csr: "$18/hr, then $20/hr after 90 days",
-  admissions: "$18/hr, then $20/hr after 90 days",
-  financial_aid: "$18/hr, then $20/hr after 90 days",
-  collections: "$25/hr plus commission",
-  other: "",
+  gen_csr: IEC.positions.find((item) => item.id === "gen_csr")?.pay ?? "",
+  admissions: IEC.positions.find((item) => item.id === "admissions")?.pay ?? "",
+  financial_aid: IEC.positions.find((item) => item.id === "financial_aid")?.pay ?? "",
+  collections: IEC.positions.find((item) => item.id === "collections")?.pay ?? "",
+  other: IEC.positions.find((item) => item.id === "other")?.pay ?? "",
 };
 
-export const IEC_INTERVIEW_CONTACTS = ["Nicole", "Brandi", "Alex"];
-export const IEC_START_CONTACTS = ["Brittney", "Nicole"];
-export const IEC_DEFAULT_DRESS_CODE = "BUSINESS CASUAL";
-export const IEC_DEFAULT_START_TIME = "08:00";
-export const IEC_DEFAULT_ARRIVE_BY = "7:45AM";
-export const IEC_DEFAULT_HOURS = "M-F, 8-hour shifts between 8 AM and 8 PM";
+export const IEC_INTERVIEW_CONTACTS = IEC.interviewContacts;
+export const IEC_START_CONTACTS = IEC.startContacts;
+export const IEC_DEFAULT_DRESS_CODE = IEC.dress;
+export const IEC_DEFAULT_START_TIME = IEC.defaultStartTime;
+export const IEC_DEFAULT_ARRIVE_BY = IEC.defaultArriveBy;
+export const IEC_DEFAULT_HOURS = IEC.defaultHours;
 
 export function positionLabel(type: IecPositionType, custom = ""): string {
   if (type === "other") return custom.trim() || "Other";

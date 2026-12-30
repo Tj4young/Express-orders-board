@@ -59,24 +59,34 @@ export function automatedSendBlocked(candidate: IecCandidate, now: Date, yesTrig
 
 export function eventMessagesDue(before: IecCandidate | null, after: IecCandidate): IecMessageKey[] {
   const due: IecMessageKey[] = [];
-  if (after.expressInterviewDate && after.expressInterviewTime && after.messages.expressConfirmation.status !== "sent") {
+  void before;
+  if (after.doNotAutoText || after.doNotText) return due;
+  if (
+    after.expressInterviewDate &&
+    after.expressInterviewTime &&
+    after.messages.expressConfirmation.status !== "sent" &&
+    after.messages.expressConfirmation.status !== "skipped"
+  ) {
     due.push("expressConfirmation");
   }
   const iecReady = Boolean(after.iecInterviewDate && after.iecInterviewTime);
-  if (iecReady && after.messages.iecConfirmation.status !== "sent") due.push("iecConfirmation");
+  if (iecReady && after.messages.iecConfirmation.status !== "sent" && after.messages.iecConfirmation.status !== "skipped") {
+    due.push("iecConfirmation");
+  }
   if (
     after.outcome === "hired" &&
     after.hireDetails?.startDate &&
     after.hireDetails?.startTime &&
-    after.messages.hireConfirmation.status !== "sent"
+    after.messages.hireConfirmation.status !== "sent" &&
+    after.messages.hireConfirmation.status !== "skipped"
   ) {
     due.push("hireConfirmation");
   }
-  void before;
   return due;
 }
 
 export function cronMessagesDue(candidate: IecCandidate, now: Date): IecMessageKey[] {
+  if (candidate.doNotAutoText || candidate.doNotText) return [];
   const today = formatPhoenixISODate(now);
   const tomorrow = addDays(today, 1);
   const { hour, minute } = phoenixHourMinute(now);
@@ -90,21 +100,22 @@ export function cronMessagesDue(candidate: IecCandidate, now: Date): IecMessageK
     candidate.outcome === "pending" && candidate.confirmationStatus !== "declined" && candidate.confirmationStatus !== "confirmed";
 
   if (hour === 17 && minute < 15) {
-    if (candidate.iecInterviewDate === tomorrow && interviewOpen && candidate.messages.reminder.status !== "sent") {
+    if (candidate.iecInterviewDate === tomorrow && interviewOpen && candidate.messages.reminder.status !== "sent" && candidate.messages.reminder.status !== "skipped") {
       due.push("reminder");
     }
     if (
       candidate.outcome === "hired" &&
       candidate.hireDetails?.startDate === tomorrow &&
       !candidate.startConfirmed &&
-      candidate.messages.startReminder.status !== "sent"
+      candidate.messages.startReminder.status !== "sent" &&
+      candidate.messages.startReminder.status !== "skipped"
     ) {
       due.push("startReminder");
     }
   }
 
   if (hour === 8 && minute < 15) {
-    if (candidate.iecInterviewDate === today && interviewOpen && candidate.messages.reminderMorning.status !== "sent") {
+    if (candidate.iecInterviewDate === today && interviewOpen && candidate.messages.reminderMorning.status !== "sent" && candidate.messages.reminderMorning.status !== "skipped") {
       due.push("reminderMorning");
     }
   }
@@ -115,7 +126,8 @@ export function cronMessagesDue(candidate: IecCandidate, now: Date): IecMessageK
       candidate.hireDetails?.startDate === today &&
       !candidate.startConfirmed &&
       candidate.messages.startReminder.status === "sent" &&
-      candidate.messages.startDayReminder.status !== "sent"
+      candidate.messages.startDayReminder.status !== "sent" &&
+      candidate.messages.startDayReminder.status !== "skipped"
     ) {
       due.push("startDayReminder");
     }

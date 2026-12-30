@@ -1,0 +1,22 @@
+.iec-pipeline { display: flex; flex-direction: column; gap: 12px; }
+.iec-pipeline-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.iec-pipeline-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.iec-pipeline-card header { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.iec-pipeline-meta { color: var(--slate); font-weight: 650; margin: 0; }
+.iec-bulk-preview {
+  white-space: pre-wrap;
+  background: #f4f8fb;
+  border-radius: 12px;
+  padding: 12px;
+  font-weight: 650;
+}
+.iec-pager { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

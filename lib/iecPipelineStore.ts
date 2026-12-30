@@ -1,0 +1,192 @@
+import "server-only";
+
+import { randomUUID } from "crypto";
+import path from "path";
+
+import { BoardError } from "./board";
+import type { Clock } from "./iec";
+import {
+  applyPipelineReply,
+  createInitialPipelineState,
+  createInitialStopList,
+  addStopPhone,
+  markPipelineMoved,
+  normalizePipelineState,
+  normalizeStopList,
+  parsePipelineInput,
+  recordPipelineText,
+  updatePipelinePerson,
+  upsertPipelinePerson,
+} from "./iecPipeline";
+import type { PipelinePerson, PipelinePersonInput, PipelineReplyClass, PipelineState, PipelineStatus, StopListState } from "./iecPipelineTypes";
+import { readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+
+const STATE_KEY = "express-iec-outreach:v1";
+const LOCK_KEY = "express-iec-outreach:lock";
+const STOP_KEY = "express-iec-stop:v1";
+const STOP_LOCK = "express-iec-stop:lock";
+
+function clock(): Clock {
+  return { now: new Date(), id: () => randomUUID() };
+}
+
+export type PipelineRepository = {
+  kind: "redis" | "file";
+  read(): Promise<PipelineState>;
+  write(state: PipelineState): Promise<void>;
+  upsert(body: unknown, extras?: { source?: string }): Promise<{ person: PipelinePerson; created: boolean }>;
+  update(id: string, body: Partial<PipelinePersonInput> & { status?: PipelineStatus }): Promise<PipelinePerson>;
+  markMoved(id: string, candidateId: string): Promise<PipelinePerson>;
+  recordText(
+    id: string,
+    log: { body: string; status: "sent" | "queued" | "skipped" | "failed"; reason: string; whippyMessageId?: string | null },
+  ): Promise<void>;
+  applyReply(phone: string, text: string, replyClass: PipelineReplyClass): Promise<PipelinePerson | null>;
+  setQueued(queued: PipelineState["queuedBulk"]): Promise<void>;
+};
+
+function pipelineFilePath(): string {
+  if (process.env.IEC_PIPELINE_FILE) return process.env.IEC_PIPELINE_FILE;
+  return path.join(process.cwd(), "data", "iec-pipeline.json");
+}
+
+function stopFilePath(): string {
+  if (process.env.IEC_STOP_FILE) return process.env.IEC_STOP_FILE;
+  return path.join(process.cwd(), "data", "iec-stop.json");
+}
+
+function createRepo(
+  kind: PipelineRepository["kind"],
+  read: () => Promise<PipelineState>,
+  write: (state: PipelineState) => Promise<void>,
+  locked: <T>(change: () => Promise<T>) => Promise<T>,
+): PipelineRepository {
+  const mutate = async <T>(change: (state: PipelineState, now: Clock) => { state: PipelineState; value: T }): Promise<T> => {
+    return locked(async () => {
+      const current = await read();
+      const result = change(current, clock());
+      await write(result.state);
+      return result.value;
+    });
+  };
+  return {
+    kind,
+    read,
+    write,
+    upsert: (body, extras) =>
+      mutate((state, now) => {
+        const result = upsertPipelinePerson(state, parsePipelineInput(body), now, extras);
+        return { state: result.state, value: { person: result.person, created: result.created } };
+      }),
+    update: (id, body) =>
+      mutate((state, now) => {
+        const result = updatePipelinePerson(state, id, body, now);
+        return { state: result.state, value: result.person };
+      }),
+    markMoved: (id, candidateId) =>
+      mutate((state, now) => {
+        const result = markPipelineMoved(state, id, candidateId, now);
+        return { state: result.state, value: result.person };
+      }),
+    recordText: (id, log) =>
+      mutate((state, now) => ({ state: recordPipelineText(state, id, log, now), value: undefined })),
+    applyReply: (phone, text, replyClass) =>
+      mutate((state, now) => {
+        const result = applyPipelineReply(state, phone, text, replyClass, now);
+        return { state: result.state, value: result.person };
+      }),
+    setQueued: (queued) =>
+      mutate((state, now) => ({
+        state: { ...state, queuedBulk: queued, updatedAt: now.now.toISOString() },
+        value: undefined,
+      })),
+  };
+}
+
+let pipelineSingleton: PipelineRepository | null = null;
+let stopSingleton: { read(): Promise<StopListState>; add(phone: string): Promise<StopListState> } | null = null;
+
+export function getPipelineRepository(): PipelineRepository {
+  if (pipelineSingleton) return pipelineSingleton;
+  const env = redisEnv();
+  if (env) {
+    const read = async () => {
+      const result = await redisCommand(env, ["GET", STATE_KEY]);
+      if (typeof result !== "string" || !result) return createInitialPipelineState();
+      try {
+        return normalizePipelineState(JSON.parse(result));
+      } catch {
+        return createInitialPipelineState();
+      }
+    };
+    const write = async (state: PipelineState) => {
+      await redisCommand(env, ["SET", STATE_KEY, JSON.stringify(state)]);
+    };
+    pipelineSingleton = createRepo("redis", read, write, (change) =>
+      withRedisLock(env, LOCK_KEY, "Someone else just updated the pipeline. Try that again.", change),
+    );
+    return pipelineSingleton;
+  }
+  if (process.env.VERCEL) {
+    throw new BoardError(
+      "This deployment has no shared database yet. In Vercel, add Upstash Redis, connect it to the project, then redeploy.",
+      503,
+    );
+  }
+  const filePath = pipelineFilePath();
+  const read = () => readJsonFile(filePath, createInitialPipelineState(), normalizePipelineState);
+  const write = (state: PipelineState) => writeJsonFile(filePath, state);
+  pipelineSingleton = createRepo("file", read, write, (change) =>
+    withFileLock(filePath, "The pipeline list is busy. Try again.", change),
+  );
+  return pipelineSingleton;
+}
+
+export function getStopListStore() {
+  if (stopSingleton) return stopSingleton;
+  const env = redisEnv();
+  if (env) {
+    const read = async () => {
+      const result = await redisCommand(env, ["GET", STOP_KEY]);
+      if (typeof result !== "string" || !result) return createInitialStopList();
+      try {
+        return normalizeStopList(JSON.parse(result));
+      } catch {
+        return createInitialStopList();
+      }
+    };
+    stopSingleton = {
+      read,
+      add: async (phone: string) =>
+        withRedisLock(env, STOP_LOCK, "The stop list is busy. Try again.", async () => {
+          const next = addStopPhone(await read(), phone);
+          await redisCommand(env, ["SET", STOP_KEY, JSON.stringify(next)]);
+          return next;
+        }),
+    };
+    return stopSingleton;
+  }
+  if (process.env.VERCEL) {
+    throw new BoardError(
+      "This deployment has no shared database yet. In Vercel, add Upstash Redis, connect it to the project, then redeploy.",
+      503,
+    );
+  }
+  const filePath = stopFilePath();
+  const read = () => readJsonFile(filePath, createInitialStopList(), normalizeStopList);
+  stopSingleton = {
+    read,
+    add: (phone: string) =>
+      withFileLock(filePath, "The stop list is busy. Try again.", async () => {
+        const next = addStopPhone(await read(), phone);
+        await writeJsonFile(filePath, next);
+        return next;
+      }),
+  };
+  return stopSingleton;
+}
+
+export function resetPipelineStoresForTests() {
+  pipelineSingleton = null;
+  stopSingleton = null;
+}

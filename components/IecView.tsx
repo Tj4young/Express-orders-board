@@ -38,13 +38,17 @@ import { OFFICES } from "@/lib/offices";
 import { formatPhoenixISODate, formatPrettyDateTime } from "@/lib/time";
 import type { OfficeId, Recruiter } from "@/lib/types";
 
+import type { IecListWindow } from "@/lib/iecTypes";
+import type { PipelinePerson } from "@/lib/iecPipelineTypes";
+
 import { useBoard } from "./BoardProvider";
 import { IecInfoPanel } from "./IecInfoPanel";
+import { IecPipelinePanel } from "./IecPipelinePanel";
 import { SiteHeader } from "./SiteHeader";
 
 const PASSCODE_KEY = "express-orders-passcode";
 
-type Panel = { type: "add" } | { type: "detail"; id: string } | null;
+type Panel = { type: "add"; pipeline?: PipelinePerson } | { type: "detail"; id: string } | null;
 
 function storedPasscode() {
   if (typeof window === "undefined") return "";
@@ -60,6 +64,11 @@ async function iecFetch(path: string, init?: RequestInit) {
   const body = (await response.json().catch(() => ({}))) as {
     error?: string;
     candidates?: IecCandidate[];
+    statsCandidates?: IecCandidate[];
+    upcoming?: IecCandidate[];
+    total?: number;
+    page?: number;
+    pageSize?: number;
     candidate?: IecCandidate;
     info?: IecInfo;
     mode?: "off" | "test" | "live";
@@ -124,13 +133,19 @@ export function IecView() {
   const { state, unlocked, openUnlock, lock } = useBoard();
   const recruiters = useMemo(() => state?.recruiters ?? [], [state]);
   const [candidates, setCandidates] = useState<IecCandidate[]>([]);
+  const [statsCandidates, setStatsCandidates] = useState<IecCandidate[]>([]);
+  const [upcomingRows, setUpcomingRows] = useState<IecCandidate[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize] = useState(40);
+  const [windowFilter, setWindowFilter] = useState<IecListWindow>("recent");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [office, setOffice] = useState<OfficeId | "all">("all");
   const [stage, setStage] = useState<IecStage | "all">("all");
   const [panel, setPanel] = useState<Panel>(null);
-  const [tab, setTab] = useState<"tracker" | "info">("tracker");
+  const [tab, setTab] = useState<"tracker" | "pipeline" | "info">("tracker");
   const [info, setInfo] = useState<IecInfo>(DEFAULT_IEC_INFO);
   const [texting, setTexting] = useState<{ mode: "off" | "test" | "live"; testPhone: string; channelConfigured: boolean }>({
     mode: "off",
@@ -142,8 +157,19 @@ export function IecView() {
 
   const pull = useCallback(async () => {
     try {
-      const body = await iecFetch("/api/iec/candidates");
+      const params = new URLSearchParams({
+        window: windowFilter,
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      if (query.trim()) params.set("q", query.trim());
+      if (office !== "all") params.set("office", office);
+      if (stage !== "all") params.set("stage", stage);
+      const body = await iecFetch(`/api/iec/candidates?${params.toString()}`);
       setCandidates(body.candidates ?? []);
+      setStatsCandidates(body.statsCandidates ?? body.candidates ?? []);
+      setUpcomingRows(body.upcoming ?? []);
+      setTotal(body.total ?? body.candidates?.length ?? 0);
       const infoBody = await iecFetch("/api/iec/info");
       if (infoBody.info) setInfo(infoBody.info);
       const status = await iecFetch("/api/iec/texting-status");
@@ -158,7 +184,7 @@ export function IecView() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [windowFilter, page, pageSize, query, office, stage]);
 
   useEffect(() => {
     void pull();
@@ -180,13 +206,7 @@ export function IecView() {
     };
   }, [panel]);
 
-  const visible = useMemo(() => {
-    return candidates.filter((candidate) => {
-      if (office !== "all" && candidate.office !== office) return false;
-      if (stage !== "all" && candidateStage(candidate) !== stage) return false;
-      return matchesSearch(candidate, query);
-    });
-  }, [candidates, office, stage, query]);
+  const visible = candidates;
 
   const grouped = useMemo(() => {
     return IEC_STAGES.map((key) => ({
@@ -197,7 +217,7 @@ export function IecView() {
   }, [visible]);
 
   const upcoming = useMemo(() => {
-    const rows = candidates.filter((candidate) => {
+    const rows = upcomingRows.filter((candidate) => {
       if (!candidate.iecInterviewDate || candidate.iecInterviewDate < today) return false;
       if (candidate.outcome !== "pending") return false;
       if (candidate.confirmationStatus === "declined") return false;
@@ -218,9 +238,12 @@ export function IecView() {
         weekday: iecWeekdayName(date),
         rows: list.sort((a, b) => (a.iecInterviewTime ?? "").localeCompare(b.iecInterviewTime ?? "")),
       }));
-  }, [candidates, office, query, today]);
+  }, [upcomingRows, office, query, today]);
 
-  const selected = panel?.type === "detail" ? candidates.find((item) => item.id === panel.id) ?? null : null;
+  const selected =
+    panel?.type === "detail"
+      ? candidates.find((item) => item.id === panel.id) ?? statsCandidates.find((item) => item.id === panel.id) ?? null
+      : null;
 
   function requireUnlock(next: Panel) {
     if (!unlocked) {
@@ -280,6 +303,14 @@ export function IecView() {
             Tracker
           </button>
           <button
+            className={`iec-chip${tab === "pipeline" ? " is-active" : ""}`}
+            type="button"
+            data-testid="iec-pipeline-page-tab"
+            onClick={() => setTab("pipeline")}
+          >
+            Pipeline
+          </button>
+          <button
             className={`iec-chip${tab === "info" ? " is-active" : ""}`}
             type="button"
             data-testid="iec-info-tab"
@@ -289,7 +320,13 @@ export function IecView() {
           </button>
         </div>
 
-        {tab === "info" ? (
+        {tab === "pipeline" ? (
+          <IecPipelinePanel
+            unlocked={unlocked}
+            onUnlock={openUnlock}
+            onMoveToInterview={(person) => requireUnlock({ type: "add", pipeline: person })}
+          />
+        ) : tab === "info" ? (
           <IecInfoPanel
             info={info}
             unlocked={unlocked}
@@ -300,7 +337,7 @@ export function IecView() {
           />
         ) : (
           <>
-        <IecStats candidates={candidates} today={today} />
+        <IecStats candidates={statsCandidates} today={today} />
 
         {unlocked && !texting.channelConfigured && (
           <div className="iec-day-card" data-testid="iec-channel-helper">
@@ -340,6 +377,21 @@ export function IecView() {
             />
           </label>
           <label className="field">
+            History
+            <select
+              value={windowFilter}
+              data-testid="iec-window-filter"
+              onChange={(event) => {
+                setPage(1);
+                setWindowFilter(event.target.value as IecListWindow);
+              }}
+            >
+              <option value="recent">Upcoming + last 30 days</option>
+              <option value="past">Past</option>
+              <option value="all">All</option>
+            </select>
+          </label>
+          <label className="field">
             Office
             <select
               value={office}
@@ -360,7 +412,7 @@ export function IecView() {
             onClick={() => setStage("all")}
           >
             All
-            <strong>{candidates.length}</strong>
+            <strong>{total}</strong>
           </button>
           {IEC_STAGES.map((key) => (
             <button
@@ -371,7 +423,7 @@ export function IecView() {
               onClick={() => setStage(key)}
             >
               {IEC_STAGE_LABELS[key]}
-              <strong>{candidates.filter((candidate) => candidateStage(candidate) === key).length}</strong>
+              <strong>{statsCandidates.filter((candidate) => candidateStage(candidate) === key).length}</strong>
             </button>
           ))}
         </div>
@@ -450,6 +502,22 @@ export function IecView() {
                 ))
               )}
             </section>
+            <div className="iec-pager" data-testid="iec-pager">
+              <button className="btn btn-ghost" type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
+                Previous
+              </button>
+              <span>
+                Page {page} · {total} matching
+              </span>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={page * pageSize >= total}
+                onClick={() => setPage((value) => value + 1)}
+              >
+                Next
+              </button>
+            </div>
           </>
         )}
           </>
@@ -468,13 +536,31 @@ export function IecView() {
               <CandidateForm
                 title="Add IEC candidate"
                 recruiters={recruiters}
-                initial={emptyForm("tempe", recruiters)}
+                initial={
+                  panel.pipeline
+                    ? {
+                        ...emptyForm(panel.pipeline.office, recruiters),
+                        firstName: panel.pipeline.firstName,
+                        lastName: panel.pipeline.lastName,
+                        phone: formatUsPhone(panel.pipeline.phone),
+                        email: panel.pipeline.email,
+                        notes: panel.pipeline.notes,
+                        position: panel.pipeline.positionInterest || "Admissions",
+                      }
+                    : emptyForm("tempe", recruiters)
+                }
                 today={today}
                 submitLabel="Add candidate"
                 onCancel={() => setPanel(null)}
                 onSave={async (input) => {
                   try {
-                    await iecFetch("/api/iec/candidates", { method: "POST", body: JSON.stringify(input) });
+                    const saved = await iecFetch("/api/iec/candidates", { method: "POST", body: JSON.stringify(input) });
+                    if (panel.pipeline && saved.candidate?.id) {
+                      await iecFetch(`/api/iec/pipeline/${panel.pipeline.id}/move`, {
+                        method: "POST",
+                        body: JSON.stringify({ candidateId: saved.candidate.id }),
+                      });
+                    }
                     await pull();
                     setPanel(null);
                   } catch (error) {

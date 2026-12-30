@@ -97,4 +97,12 @@ export type IecAdapter = {
   getInfo: () => Promise<Record<string, unknown>>;
   createCandidate: (body: unknown) => Promise<IecCandidateView>;
   updateCandidate: (id: string, body: unknown) => Promise<IecCandidateView>;
+  previewPipelineText?: (message: string) => Promise<{ count: number; preview: string; skipped: number }>;
+  sendPipelineText?: (message: string) => Promise<{ sent: number; skipped: number; queued: boolean }>;
+  previewPipelineImport?: (rows: Record<string, string>[]) => Promise<{
+    adds: Array<Record<string, string>>;
+    duplicates: Array<Record<string, string>>;
+    bad: Array<{ row: number; error: string }>;
+  }>;
+  importPipelineRows?: (rows: Record<string, string>[]) => Promise<{ added: number; skipped: number }>;
 };
