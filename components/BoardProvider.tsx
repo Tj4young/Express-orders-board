@@ -8,6 +8,7 @@ import type { BoardState, Celebration, OfficeId, Order, OrderInput, RecruiterInp
 import { CelebrationOverlay } from "./CelebrationOverlay";
 import { Dialogs } from "./Dialogs";
 import { playCelebrationSound, primeCelebrationSound } from "./sound";
+import { TeamAssistant } from "./TeamAssistant";
 
 const PASSCODE_KEY = "express-orders-passcode";
 const SOUND_KEY = "express-orders-sound";
@@ -87,6 +88,7 @@ export function BoardProvider({ children }: { children: React.ReactNode }) {
       <CelebrationOverlay />
       <Dialogs />
       <Toast />
+      <TeamAssistant />
     </BoardContext.Provider>
   );
 }
@@ -267,9 +269,14 @@ function useBoardController(): BoardController {
       if (document.visibilityState === "visible") void pull();
     };
     document.addEventListener("visibilitychange", onVisible);
+    const onAssistantChange = () => {
+      void pull();
+    };
+    window.addEventListener("express-board-changed", onAssistantChange);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("express-board-changed", onAssistantChange);
     };
   }, [pull]);
 

@@ -1,0 +1,176 @@
+.assistant-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 36;
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2aade4 0%, #0077c0 52%, #005288 100%);
+  color: white;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 12px 28px rgba(0, 40, 80, 0.32);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.assistant-fab:hover { transform: translateY(-1px); }
+.assistant-fab:focus-visible { outline: 3px solid var(--charcoal); outline-offset: 2px; }
+
+.assistant-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 37;
+  border: 0;
+  padding: 0;
+  background: rgba(4, 20, 34, 0.38);
+  cursor: pointer;
+}
+
+.assistant-drawer {
+  position: fixed;
+  z-index: 38;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(244, 249, 252, 0.97));
+  border-left: 1px solid rgba(0, 82, 136, 0.12);
+  box-shadow: -16px 0 40px rgba(0, 32, 64, 0.22);
+}
+
+.assistant-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 16px 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 46%),
+    linear-gradient(108deg, #00324f 0%, #005288 38%, #0077c0 74%, #0096d6 130%);
+  color: white;
+}
+.assistant-head h2 {
+  font-size: 1.7rem;
+  color: white;
+}
+.assistant-kicker {
+  margin: 0 0 4px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 800;
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+.assistant-head .btn-on-blue { flex: 0 0 auto; }
+
+.assistant-log {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.assistant-empty { color: var(--slate); margin: 0; }
+.assistant-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.assistant-prompts button {
+  text-align: left;
+  border: 1px solid rgba(0, 82, 136, 0.12);
+  background: white;
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-weight: 700;
+  color: var(--express-dark);
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+
+.assistant-msg {
+  max-width: 92%;
+  border-radius: 16px;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  box-shadow: 0 1px 2px rgba(0, 40, 80, 0.06);
+}
+.assistant-msg.user {
+  align-self: flex-end;
+  background: linear-gradient(180deg, #2aade4 0%, #0077c0 100%);
+  color: white;
+}
+.assistant-msg.assistant {
+  align-self: flex-start;
+  background: white;
+  border: 1px solid rgba(0, 82, 136, 0.1);
+}
+.assistant-demo {
+  align-self: flex-start;
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+.assistant-card {
+  align-self: stretch;
+  background: #f4f9fc;
+  border: 1px solid rgba(0, 119, 192, 0.22);
+  border-radius: 16px;
+  padding: 12px;
+}
+.assistant-card h3 {
+  font-size: 1.25rem;
+  margin-bottom: 6px;
+  color: var(--express-dark);
+}
+.assistant-card p { margin: 0 0 8px; font-weight: 700; }
+.assistant-card ul {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+.assistant-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.assistant-lock {
+  margin: 0 0 8px;
+  color: var(--aging);
+  font-weight: 700;
+}
+
+.assistant-compose {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.92);
+}
+.assistant-compose textarea {
+  flex: 1;
+  min-height: 48px;
+  max-height: 120px;
+  resize: none;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 82, 136, 0.16);
+  padding: 10px 12px;
+}
+.assistant-status { margin: 0; color: var(--slate); font-weight: 700; }
+.assistant-error { margin: 0; color: var(--express-deep); font-weight: 700; }
+
+@media (max-width: 720px) {
+  .assistant-drawer {
+    top: auto;
+    width: 100vw;
+    height: min(88dvh, 760px);
+    border-left: 0;
+    border-radius: 22px 22px 0 0;
+  }
+  .assistant-fab { right: 14px; bottom: 14px; }
+}
