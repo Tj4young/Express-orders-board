@@ -1,0 +1,96 @@
+.iec-interviews { display: flex; flex-direction: column; gap: 12px; }
+.iec-interviews-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.iec-session {
+  border: 1px solid rgba(0, 82, 136, 0.14);
+  border-radius: 16px;
+  background: white;
+  overflow: hidden;
+}
+.iec-session-toggle {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: #eef5fa;
+  padding: 10px 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.iec-table-wrap { overflow: auto; max-height: min(70vh, 720px); }
+.iec-table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.92rem;
+}
+.iec-table th, .iec-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(0, 82, 136, 0.08);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.iec-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f7fbfe;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.iec-table tbody tr { cursor: pointer; }
+.iec-table tbody tr:nth-child(even) { background: #f4f8fb; }
+.iec-table tbody tr:nth-child(odd) { background: white; }
+.iec-table .iec-sticky-name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
+  font-weight: 800;
+}
+.iec-table thead .iec-sticky-name { z-index: 3; background: #f7fbfe; }
+.iec-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+.iec-pill-y, .iec-pill-hired { background: #e8f7ee; color: var(--good); }
+.iec-pill-n, .iec-pill-ncns, .iec-pill-withdrew, .iec-pill-not-hired { background: #fff1e8; color: var(--aging); }
+.iec-pill-blank { background: #eef3f7; color: var(--slate); }
+.iec-table select { max-width: 120px; font: inherit; font-weight: 700; }
+.iec-field-error { display: block; color: var(--express-deep); font-weight: 700; font-size: 0.85rem; margin-top: 4px; }
+.iec-prior-flag {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff4d6;
+  color: #8a5a00;
+  border: 1px solid #e0b44a;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 800;
+}
+.iec-prior-flag.is-severe {
+  background: #fde8e6;
+  color: #9b1c1c;
+  border-color: #e08a84;
+}
+.iec-prior-flag label { display: flex; gap: 8px; align-items: center; font-weight: 700; }
+.iec-prior-badge {
+  display: inline-flex;
+  margin-left: 6px;
+  border-radius: 999px;
+  padding: 1px 7px;
+  background: #fff4d6;
+  color: #8a5a00;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.iec-prior-badge.is-severe { background: #fde8e6; color: #9b1c1c; }
+@media (max-width: 720px) {
+  .iec-table { min-width: 860px; }
+}

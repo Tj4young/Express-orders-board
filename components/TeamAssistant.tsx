@@ -13,6 +13,7 @@ const SUGGESTIONS = [
   "What orders are open in Mesa?",
   "Who filled the most this month?",
   "Who's confirmed for Thursday's IEC interview?",
+  "Send a text to all IEC pipeline candidates",
 ];
 
 type Confirmation = {
@@ -57,7 +58,9 @@ export function TeamAssistant() {
   const [error, setError] = useState("");
   const [configured, setConfigured] = useState(true);
   const [demo, setDemo] = useState(false);
+  const [priorAck, setPriorAck] = useState<Record<string, boolean>>({});
   const logRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const primed = useRef(false);
 
   const hideForBattleTv = pathname === "/battle" && fullscreen;
@@ -194,7 +197,42 @@ export function TeamAssistant() {
     }
   }
 
-  async function decide(itemId: string, confirmation: Confirmation, decision: "confirm" | "cancel") {
+  async function attachFile(file: File) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setStatus("Reading the spreadsheet…");
+    setItems((current) => [...current, { id: newId(), kind: "user", text: `Attached ${file.name}` }]);
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const response = await fetch("/api/assistant/attach", { method: "POST", body });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; confirmation?: Confirmation };
+      if (!response.ok || !payload.confirmation) throw new Error(payload.error || "That spreadsheet didn't parse.");
+      const confirmation = payload.confirmation;
+      setItems((current) => [
+        ...current,
+        { id: newId(), kind: "confirmation", confirmation, status: "pending" },
+        {
+          id: newId(),
+          kind: "assistant",
+          text: "Review the preview card. Nothing is added until you tap Confirm. Import never sends a text.",
+        },
+      ]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "That spreadsheet didn't parse.");
+    } finally {
+      setBusy(false);
+      setStatus("");
+    }
+  }
+
+  async function decide(
+    itemId: string,
+    confirmation: Confirmation,
+    decision: "confirm" | "cancel",
+    acknowledgePriorSubmit = false,
+  ) {
     if (decision === "confirm" && !unlocked) {
       openUnlock();
       setError("Unlock with the team passcode, then tap Confirm.");
@@ -209,7 +247,7 @@ export function TeamAssistant() {
       const response = await fetch("/api/assistant/confirm", {
         method: "POST",
         headers,
-        body: JSON.stringify({ token: confirmation.token, decision }),
+        body: JSON.stringify({ token: confirmation.token, decision, acknowledgePriorSubmit }),
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       if (response.status === 401) {
@@ -297,13 +335,32 @@ export function TeamAssistant() {
                       {item.status === "pending" ? (
                         <>
                           {!unlocked && <p className="assistant-lock">Unlock with the team passcode before confirming.</p>}
+                          {item.confirmation.details.some((line) => line.startsWith("previously submitted:") && !line.endsWith(": 0")) && (
+                            <label className="assistant-lock">
+                              <input
+                                type="checkbox"
+                                data-testid="assistant-prior-ack"
+                                checked={priorAck[item.id] === true}
+                                onChange={(event) =>
+                                  setPriorAck((current) => ({ ...current, [item.id]: event.target.checked }))
+                                }
+                              />{" "}
+                              Submit anyway
+                            </label>
+                          )}
                           <div className="assistant-card-actions">
                             <button
                               className="btn btn-primary"
                               type="button"
                               data-testid="assistant-confirm"
-                              disabled={busy}
-                              onClick={() => void decide(item.id, item.confirmation, "confirm")}
+                              disabled={
+                                busy ||
+                                (item.confirmation.details.some(
+                                  (line) => line.startsWith("previously submitted:") && !line.endsWith(": 0"),
+                                ) &&
+                                  priorAck[item.id] !== true)
+                              }
+                              onClick={() => void decide(item.id, item.confirmation, "confirm", priorAck[item.id] === true)}
                             >
                               Confirm
                             </button>
@@ -339,6 +396,27 @@ export function TeamAssistant() {
                 void send(draft);
               }}
             >
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                hidden
+                data-testid="assistant-attach-input"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void attachFile(file);
+                }}
+              />
+              <button
+                className="btn btn-ghost"
+                type="button"
+                data-testid="assistant-attach"
+                disabled={busy}
+                onClick={() => fileRef.current?.click()}
+              >
+                Attach
+              </button>
               <textarea
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}

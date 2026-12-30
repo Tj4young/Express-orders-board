@@ -5,6 +5,7 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from "fs/promises"
 import path from "path";
 
 import { BoardError } from "./board";
+import { findPriorSubmissions } from "./iecPrior";
 import {
   applyInboundReply,
   createCandidate,
@@ -48,6 +49,8 @@ export type IecRepository = {
     intent: "yes" | "no" | "other",
     stage: "interview" | "hire" | null,
   ): Promise<IecCandidate | null>;
+  writeState(state: IecPipelineState): Promise<void>;
+  markDoNotText(phone: string): Promise<void>;
 };
 
 function clock(): Clock {
@@ -211,7 +214,32 @@ function repository(
     list: async (filters = {}) => filterCandidates((await read()).candidates, filters),
     create: async (body) => {
       const people = await recruiters();
-      return locked((state, now) => createCandidate(state, parseCandidateInput(body, people), now));
+      return locked((state, now) => {
+        const input = parseCandidateInput(body, people);
+        const created = createCandidate(state, input, now);
+        const raw = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+        const prior = findPriorSubmissions(state.candidates, input);
+        if (prior && raw.acknowledgePriorSubmit !== true) {
+          throw new BoardError(`${prior.message}. Check Submit anyway to continue.`, 409);
+        }
+        if (!prior) return created;
+        const candidate = {
+          ...created.candidate,
+          priorSubmitAcknowledgedAt: now.now.toISOString(),
+          priorSubmitSummary: prior.message,
+          activity: [
+            ...created.candidate.activity,
+            { id: now.id(), at: now.now.toISOString(), summary: `Acknowledged prior IEC submission. ${prior.message}` },
+          ],
+        };
+        return {
+          candidate,
+          state: {
+            ...created.state,
+            candidates: created.state.candidates.map((item) => (item.id === candidate.id ? candidate : item)),
+          },
+        };
+      });
     },
     update: async (id, body) => {
       const people = await recruiters();
@@ -230,6 +258,23 @@ function repository(
     applyReply: async (phone, text, intent, stage) => {
       const result = await locked((state, now) => applyInboundReply(state, phone, text, intent, stage, now));
       return result.candidate;
+    },
+    writeState: async (state) => {
+      await locked(() => state);
+    },
+    markDoNotText: async (phone) => {
+      await locked((state, now) => {
+        const digits = phone.replace(/\D/g, "").slice(-10);
+        return {
+          ...state,
+          updatedAt: now.now.toISOString(),
+          candidates: state.candidates.map((candidate) =>
+            candidate.phone.replace(/\D/g, "").slice(-10) === digits
+              ? { ...candidate, doNotText: true, updatedAt: now.now.toISOString() }
+              : candidate,
+          ),
+        };
+      });
     },
   };
 }

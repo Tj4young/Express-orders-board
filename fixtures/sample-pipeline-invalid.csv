@@ -1,0 +1,4 @@
+first_name,last_name,phone,email,position,notes
+,Sample,4805550177,,Admissions,SAMPLE missing first name
+Taylor,Sample,,,Call Center,SAMPLE missing phone
+Morgan,Sample,555-0101,,Admissions,SAMPLE bad phone

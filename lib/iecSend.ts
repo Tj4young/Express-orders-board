@@ -46,6 +46,9 @@ export async function sendCandidateMessage(
     return candidate;
   }
   if (IEC_MANUAL_MESSAGE_KEYS.includes(message) && options.automated) return candidate;
+  if (candidate.doNotText) throw new BoardError("That candidate asked not to be texted.", 409);
+  const automated = options.automated !== false && !options.resend;
+  if (automated && candidate.doNotAutoText) return candidate;
   assertManualAllowed(candidate, message);
   const current = candidate.messages[message];
   if (current.status === "sent" && !options.resend && !current.needsResend) return candidate;
@@ -53,7 +56,6 @@ export async function sendCandidateMessage(
 
   const now = options.now ?? new Date();
   const repo = getIecRepository();
-  const automated = options.automated !== false && !options.resend;
   if (automated && automatedSendBlocked(candidate, now, options.yesTriggered)) {
     const queued = await repo.recordSend(candidate.id, message, { status: "queued" });
     return queued.candidate;
@@ -90,6 +92,7 @@ export async function sendCandidateMessage(
 
 export async function sendDueEventMessages(before: IecCandidate | null, after: IecCandidate): Promise<IecCandidate> {
   if (!textingEnabled()) return after;
+  if (after.doNotAutoText || after.doNotText) return after;
   let candidate = after;
   for (const message of eventMessagesDue(before, candidate)) {
     candidate = await sendCandidateMessage(candidate, message, { automated: true });
@@ -105,6 +108,7 @@ export async function runIecCron(now = new Date()): Promise<{ sent: number; queu
   let failed = 0;
   if (!textingEnabled()) return { sent, queued, failed };
   for (const candidate of state.candidates) {
+    if (candidate.doNotAutoText || candidate.doNotText) continue;
     let current = candidate;
     for (const message of cronMessagesDue(current, now)) {
       current = await sendCandidateMessage(current, message, {
@@ -119,10 +123,14 @@ export async function runIecCron(now = new Date()): Promise<{ sent: number; queu
       else if (status === "failed") failed += 1;
     }
   }
+  const { flushQueuedPipelineTexts } = await import("./iecBulkSend");
+  await flushQueuedPipelineTexts(now);
   return { sent, queued, failed };
 }
 
 export async function handleInboundReply(fromPhone: string, text: string): Promise<IecCandidate | null> {
+  const { handlePipelineInbound } = await import("./iecBulkSend");
+  await handlePipelineInbound(fromPhone, text);
   const matches = getMatchesRepository();
   if (isStopReply(text)) {
     await matches.markDoNotText(fromPhone, text);
@@ -133,9 +141,16 @@ export async function handleInboundReply(fromPhone: string, text: string): Promi
   const candidate = state.candidates.find((item) => item.phone.replace(/\D/g, "").endsWith(digits.slice(-10)));
   let updated: IecCandidate | null = null;
   if (candidate) {
-    const intent = parseReplyIntent(text);
-    const stage = nextPendingReplyStage(candidate);
-    updated = await repo.applyReply(candidate.phone, text, intent, stage);
+    if (isStopReply(text)) {
+      await repo.markDoNotText(candidate.phone);
+      updated = candidate;
+    } else if (candidate.doNotAutoText) {
+      updated = await repo.applyReply(candidate.phone, text, "other", null);
+    } else {
+      const intent = parseReplyIntent(text);
+      const stage = nextPendingReplyStage(candidate);
+      updated = await repo.applyReply(candidate.phone, text, intent, stage);
+    }
   }
   await matches.applyReply(fromPhone, text);
   return updated;

@@ -22,7 +22,7 @@ export function useOffice() {
 export function OfficeProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [office, setOfficeState] = useState<OfficeId>("tempe");
+  const [office, setOfficeState] = useState<OfficeId>(() => officeFromPath(pathname) ?? "tempe");
 
   useEffect(() => {
     const fromPath = officeFromPath(pathname);

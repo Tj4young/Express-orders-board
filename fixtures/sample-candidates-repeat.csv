@@ -1,0 +1,4 @@
+first_name,last_name,phone,position,stage,interview_date,interview_time,hire_or_start_date,recruiter,notes,source_tab,source_row,confirmed,reminder_sent,onboarding
+Riley,Sample,4805550144,Admissions,IEC interview scheduled,2026-10-01,10:00,,A,SAMPLE first submission,Sheet1,2,N,Y,OB
+Riley,Sample,4805550144,,No-show,2026-12-31,14:00,,T,SAMPLE second submission,Sheet1,3,,N,TEMPE
+Casey,Sample,4805550145,Financial Aid,Hired,2026-10-02,10:00,2026-10-05,Alex,SAMPLE hired,Sheet1,4,Y,Y,LVM

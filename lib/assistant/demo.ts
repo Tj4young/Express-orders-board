@@ -87,6 +87,20 @@ export function createDemoClient(): LlmClient {
             ],
           };
         }
+        if (asked.includes("pipeline") && (asked.includes("text") || asked.includes("send"))) {
+          return {
+            content: "",
+            toolCalls: [
+              {
+                id: "demo_pipeline_text",
+                name: "propose_text_iec_pipeline",
+                arguments: JSON.stringify({
+                  message: "Hi {first}, Express Mesa here. IEC is hiring. Reply YES if you want an interview time.",
+                }),
+              },
+            ],
+          };
+        }
         if (asked.includes("iec") || asked.includes("confirmed") || asked.includes("thursday")) {
           return {
             content: "",

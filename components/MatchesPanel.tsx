@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { formatUsPhone } from "@/lib/iec";
+import type { PriorSummary } from "@/lib/iecPrior";
+import { IecPriorBadge } from "./IecPriorFlag";
+import "./iec-interviews.css";
 import {
   MATCH_BUCKET_LABELS,
   MATCH_BUCKETS,
@@ -57,6 +60,7 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
   const [draft, setDraft] = useState("");
+  const [priors, setPriors] = useState<Record<string, PriorSummary | null>>({});
   const [confirm, setConfirm] = useState<{ phones: string[]; resend: boolean; title: string } | null>(null);
   const [now, setNow] = useState(Date.now());
 
@@ -84,6 +88,21 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
       );
     }
   }, [office, order.id, order.office, order.payRate, order.position]);
+
+  useEffect(() => {
+    if (!open || office !== "mesa") {
+      setPriors({});
+      return;
+    }
+    void fetch("/api/iec/candidates", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((body: { candidates?: Array<{ phone: string; prior?: PriorSummary | null }> }) => {
+        const next: Record<string, PriorSummary | null> = {};
+        for (const candidate of body.candidates ?? []) next[candidate.phone] = candidate.prior ?? null;
+        setPriors(next);
+      })
+      .catch(() => setPriors({}));
+  }, [open, office]);
 
   useEffect(() => {
     if (!open) return;
@@ -264,6 +283,7 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
                   <div className="match-row-top">
                     <span className="match-rank">#{person.rank}</span>
                     <strong>{name}</strong>
+                    {office === "mesa" && <IecPriorBadge prior={priors[person.phone]} />}
                     {person.tier && <span className="pill pill-tier">{person.tier}</span>}
                     {person.textedAt ? <span className="pill pill-texted">Texted</span> : <span className="pill">Not texted</span>}
                   </div>

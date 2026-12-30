@@ -1,4 +1,5 @@
 import { BoardError } from "./board";
+import { clientInterviewDayError, getClient, isClientInterviewDay } from "./clientConfig";
 import {
   IEC_DEFAULT_ARRIVE_BY,
   IEC_DEFAULT_DRESS_CODE,
@@ -9,7 +10,7 @@ import {
   inferPositionType,
   positionLabel,
 } from "./iecOffices";
-import { isValidISODate } from "./time";
+import { addDays, formatPhoenixISODate, isValidISODate } from "./time";
 import type { OfficeId, Recruiter } from "./types";
 import type {
   IecCandidate,
@@ -17,7 +18,10 @@ import type {
   IecCandidatePatch,
   IecConfirmationStatus,
   IecHireDetails,
+  IecCandidateSource,
   IecListFilters,
+  IecListPage,
+  IecListWindow,
   IecMessageKey,
   IecMessagePatch,
   IecMessageSendStatus,
@@ -83,7 +87,9 @@ export const IEC_MANUAL_MESSAGE_KEYS: IecMessageKey[] = ["notSelected", "intervi
 
 const CONFIRMATIONS: IecConfirmationStatus[] = ["pending", "confirmed", "declined"];
 const OUTCOMES: IecOutcome[] = ["pending", "hired", "not_selected", "no_show", "withdrew"];
-const SEND_STATUSES: IecMessageSendStatus[] = ["not_sent", "queued", "sent", "failed"];
+const SEND_STATUSES: IecMessageSendStatus[] = ["not_sent", "queued", "sent", "failed", "skipped"];
+const SOURCES: IecCandidateSource[] = ["staff", "import", "pipeline"];
+const DEFAULT_PAGE_SIZE = 40;
 const MAX_ACTIVITY = 80;
 
 export type Clock = {
@@ -168,12 +174,10 @@ function optionalTime(value: unknown, label: string): string | null {
   return trimmed;
 }
 
-/** Tuesday, Thursday, or Friday on the calendar date, independent of timezone. */
+/** Client interview days on the calendar date, independent of timezone. IEC is Tuesday, Thursday, or Friday. */
 export function isIecInterviewDay(isoDate: string): boolean {
   if (!isValidISODate(isoDate)) return false;
-  const [year, month, day] = isoDate.split("-").map(Number);
-  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  return weekday === 2 || weekday === 4 || weekday === 5;
+  return isClientInterviewDay(isoDate, getClient("iec"));
 }
 
 export function iecWeekdayName(isoDate: string): string {
@@ -236,17 +240,23 @@ function parseOffice(value: unknown): OfficeId {
   return value;
 }
 
-function parseIecDate(value: unknown, required: boolean): string | null {
+function parseIecDate(value: unknown, required: boolean, skipDayCheck = false): string | null {
   const date = optionalDate(value, "IEC interview date");
   if (!date) {
     if (required) throw new BoardError("Choose an IEC interview date.");
     return null;
   }
-  if (!isIecInterviewDay(date)) {
-    throw new BoardError("IEC only interviews on Tuesday, Thursday, and Friday.");
+  if (!skipDayCheck && !isIecInterviewDay(date)) {
+    throw new BoardError(clientInterviewDayError());
   }
   return date;
 }
+
+export type CandidateParseOptions = {
+  skipInterviewDayCheck?: boolean;
+  allowBlankLastName?: boolean;
+  allowBlankPosition?: boolean;
+};
 
 function pairInterview(
   date: string | null,
@@ -259,7 +269,11 @@ function pairInterview(
   return { date, time };
 }
 
-export function parseCandidateInput(body: unknown, recruiters: Recruiter[]): IecCandidateInput {
+export function parseCandidateInput(
+  body: unknown,
+  recruiters: Recruiter[],
+  options: CandidateParseOptions = {},
+): IecCandidateInput {
   if (!body || typeof body !== "object") throw new BoardError("Missing candidate details.");
   const raw = body as Record<string, unknown>;
   const recruiterId = text(raw.recruiterId, "Recruiter", 80, true);
@@ -273,7 +287,7 @@ export function parseCandidateInput(body: unknown, recruiters: Recruiter[]): Iec
     "Express interview date",
     "Express interview time",
   );
-  const iecDate = parseIecDate(raw.iecInterviewDate, false);
+  const iecDate = parseIecDate(raw.iecInterviewDate, false, options.skipInterviewDayCheck === true);
   const iecTime = optionalTime(raw.iecInterviewTime, "IEC interview time");
   const iec = pairInterview(iecDate, iecTime, "IEC interview date", "IEC interview time");
   const rawPosition = text(raw.position, "Position", 80, false);
@@ -281,13 +295,16 @@ export function parseCandidateInput(body: unknown, recruiters: Recruiter[]): Iec
     typeof raw.positionType === "string" && POSITION_TYPES.includes(raw.positionType as IecPositionType)
       ? (raw.positionType as IecPositionType)
       : inferPositionType(rawPosition);
-  const position = positionType === "other" ? text(raw.position, "Position", 80, true) : positionLabel(positionType, rawPosition);
+  const position =
+    positionType === "other"
+      ? text(raw.position, "Position", 80, options.allowBlankPosition !== true)
+      : positionLabel(positionType, rawPosition);
   const payRate = text(raw.payRate, "Pay", 80, false) || IEC_DEFAULT_PAY[positionType];
   const dressCode = text(raw.dressCode, "Dress code", 80, false) || IEC_DEFAULT_DRESS_CODE;
   const expressContact = text(raw.expressContact, "Express contact", 80, false) || recruiter.name;
   return {
     firstName: text(raw.firstName, "First name", 40, true),
-    lastName: text(raw.lastName, "Last name", 40, true),
+    lastName: text(raw.lastName, "Last name", 40, false),
     phone: normalizeUsPhone(raw.phone),
     email: parseEmail(raw.email),
     office: parseOffice(raw.office),
@@ -375,7 +392,10 @@ export function parseCandidatePatch(body: unknown, recruiters: Recruiter[], curr
     dressCode: raw.dressCode ?? current.dressCode,
     notes: raw.notes ?? current.notes,
   };
-  const input = parseCandidateInput(merged, recruiters);
+  const input = parseCandidateInput(merged, recruiters, {
+    skipInterviewDayCheck: current.source === "import" || current.doNotAutoText,
+    allowBlankPosition: current.source === "import" || !current.position,
+  });
   const patch: IecCandidatePatch = { ...input };
   if (raw.confirmationStatus !== undefined) {
     patch.confirmationStatus = asEnum(raw.confirmationStatus, CONFIRMATIONS, "confirmation status");
@@ -474,6 +494,12 @@ export function createCandidate(
     activity: [{ id: clock.id(), at: now, summary: `Added ${candidateName(input)}.` }],
     createdAt: now,
     updatedAt: now,
+    source: "staff",
+    doNotAutoText: false,
+    doNotText: false,
+    priorSubmitAcknowledgedAt: null,
+    priorSubmitSummary: "",
+    onboarding: "",
   };
   return {
     candidate,
@@ -748,6 +774,12 @@ export function normalizeIecState(raw: unknown): IecPipelineState {
           activity: Array.isArray(row.activity) ? row.activity : [],
           createdAt: typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString(),
           updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : new Date().toISOString(),
+          source: SOURCES.includes(row.source as IecCandidateSource) ? (row.source as IecCandidateSource) : "staff",
+          doNotAutoText: row.doNotAutoText === true,
+          doNotText: row.doNotText === true,
+          priorSubmitAcknowledgedAt: typeof row.priorSubmitAcknowledgedAt === "string" ? row.priorSubmitAcknowledgedAt : null,
+          priorSubmitSummary: typeof row.priorSubmitSummary === "string" ? row.priorSubmitSummary : "",
+          onboarding: typeof row.onboarding === "string" ? row.onboarding : "",
         } satisfies IecCandidate,
       ];
     }),
@@ -775,5 +807,91 @@ export function parseListFilters(search: URLSearchParams): IecListFilters {
     if (!isValidISODate(iecDate)) throw new BoardError("Enter a valid IEC interview date.");
     filters.iecDate = iecDate;
   }
+  const window = search.get("window");
+  if (window) {
+    if (window !== "recent" && window !== "past" && window !== "all") {
+      throw new BoardError("Choose recent, past, or all.");
+    }
+    filters.window = window;
+  }
+  const query = search.get("q") ?? search.get("query");
+  if (query) filters.query = query;
+  const page = search.get("page");
+  if (page) {
+    const parsed = Number(page);
+    if (!Number.isInteger(parsed) || parsed < 1) throw new BoardError("Enter a valid page.");
+    filters.page = parsed;
+  }
+  const pageSize = search.get("pageSize");
+  if (pageSize) {
+    const parsed = Number(pageSize);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 200) throw new BoardError("Enter a valid page size.");
+    filters.pageSize = parsed;
+  }
   return filters;
+}
+
+export function candidateTouchesRecentWindow(candidate: IecCandidate, today: string): boolean {
+  const cutoff = addDays(today, -30);
+  const dates = [
+    candidate.iecInterviewDate,
+    candidate.expressInterviewDate,
+    candidate.hireDetails?.startDate || null,
+  ];
+  if (dates.every((day) => !day) && candidate.createdAt.slice(0, 10) >= cutoff) return true;
+  if (candidate.iecInterviewDate && candidate.iecInterviewDate >= today && candidate.outcome === "pending") return true;
+  if (candidate.hireDetails?.startDate && candidate.hireDetails.startDate >= today) return true;
+  return dates.some((day) => Boolean(day && day >= cutoff));
+}
+
+export function filterCandidatesWindow(
+  candidates: IecCandidate[],
+  window: IecListWindow,
+  today: string,
+): IecCandidate[] {
+  if (window === "all") return candidates;
+  if (window === "past") return candidates.filter((candidate) => !candidateTouchesRecentWindow(candidate, today));
+  return candidates.filter((candidate) => candidateTouchesRecentWindow(candidate, today));
+}
+
+export function paginateCandidates(
+  candidates: IecCandidate[],
+  filters: IecListFilters,
+  today: string,
+): IecListPage {
+  const window = filters.window ?? "all";
+  const searched = candidates.filter((candidate) => matchesSearch(candidate, filters.query ?? ""));
+  const windowed = filterCandidatesWindow(searched, window, today);
+  const filtered = filterCandidates(windowed, filters);
+  const pageSize = filters.pageSize ?? DEFAULT_PAGE_SIZE;
+  const page = filters.page ?? 1;
+  const start = (page - 1) * pageSize;
+  const upcoming = candidates.filter((candidate) => {
+    if (!candidate.iecInterviewDate || candidate.iecInterviewDate < today) return false;
+    if (candidate.outcome !== "pending") return false;
+    if (candidate.confirmationStatus === "declined") return false;
+    if (filters.office && filters.office !== "all" && candidate.office !== filters.office) return false;
+    return matchesSearch(candidate, filters.query ?? "");
+  });
+  return {
+    candidates: filtered.slice(start, start + pageSize),
+    total: filtered.length,
+    page,
+    pageSize,
+    window,
+    statsCandidates: filterCandidates(candidates, { office: filters.office, stage: "all" }),
+    upcoming,
+  };
+}
+
+export function skippedMessages(now: string): Record<IecMessageKey, IecMessageStatus> {
+  const messages = emptyMessages();
+  for (const key of IEC_MESSAGE_KEYS) {
+    messages[key] = { status: "skipped", at: now, whippyMessageId: null, needsResend: false, error: null };
+  }
+  return messages;
+}
+
+export function todayPhoenix(now = new Date()): string {
+  return formatPhoenixISODate(now);
 }
