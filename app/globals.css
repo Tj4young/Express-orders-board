@@ -47,7 +47,8 @@ body:has(.page-battle) { background: #041422; }
   background: #f5f8fb;
 }
 .page::before { content: none; }
-.page > *:not(.sheet-backdrop):not(.office-sheet):not(.office-backdrop):not(.matches-backdrop):not(.matches-drawer):not(.matches-confirm-backdrop) { position: relative; z-index: 1; }
+.page > *:not(.sheet-backdrop):not(.office-sheet):not(.office-backdrop):not(.matches-backdrop):not(.matches-drawer):not(.matches-confirm-backdrop):not(.backdrop) { position: relative; z-index: 1; }
+.page > .backdrop { position: fixed; z-index: 50; }
 .page-office > .office-backdrop,
 .page-battle > .office-backdrop { position: fixed; z-index: 0; }
 .page-office > .site-header,
