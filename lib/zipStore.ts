@@ -11,6 +11,7 @@ import {
   createInitialZipState,
   normalizeZipState,
   parseZipApplicantInput,
+  recordZipText,
   setZipApplicantStatus,
   upsertZipApplicant,
   zipLockKey,
@@ -33,6 +34,7 @@ export type ZipRepository = {
     status: ZipApplicantStatus,
     extras?: { pipelinePersonId?: string | null },
   ): Promise<ZipApplicant>;
+  recordText(id: string, entry: { body: string; senderName: string }): Promise<ZipApplicant>;
 };
 
 function zipFilePath(office: OfficeId): string {
@@ -69,6 +71,11 @@ function createRepo(
     setStatus: (id, status, extras) =>
       mutate((state, now) => {
         const result = setZipApplicantStatus(state, id, status, now, extras);
+        return { state: result.state, value: result.applicant };
+      }),
+    recordText: (id, entry) =>
+      mutate((state, now) => {
+        const result = recordZipText(state, id, entry, now);
         return { state: result.state, value: result.applicant };
       }),
   };

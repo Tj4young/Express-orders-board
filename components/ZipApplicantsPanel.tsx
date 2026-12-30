@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { formatTextedBadge } from "@/lib/bulkText";
 import { formatUsPhone } from "@/lib/iec";
 import { OFFICES } from "@/lib/offices";
 import { formatPrettyDate, formatPrettyDateTime } from "@/lib/time";
@@ -9,6 +10,12 @@ import type { OfficeId } from "@/lib/types";
 import { ZIP_STATUS_LABELS, type ZipApplicantView } from "@/lib/zipTypes";
 
 import { useBoard } from "./BoardProvider";
+import { BulkTextBar } from "./BulkTextBar";
+import { BulkTextDialog } from "./BulkTextDialog";
+import { PersonSelect, SelectAllHeader } from "./PersonSelect";
+import { useOfficeTextingReady } from "./useOfficeTextingReady";
+import { usePersonSelection } from "./usePersonSelection";
+import "./bulk-text.css";
 import "./zip-applicants.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
@@ -52,6 +59,10 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
   const [error, setError] = useState("");
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
+  const [composeOpen, setComposeOpen] = useState(false);
+  const visibleIds = useMemo(() => applicants.map((applicant) => applicant.id), [applicants]);
+  const selection = usePersonSelection(visibleIds);
+  const textingReady = useOfficeTextingReady(office, unlocked);
 
   const pull = useCallback(async () => {
     if (!unlocked) {
@@ -156,18 +167,36 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
       <p className="zip-count">
         {applicants.length} shown · {total} on this office · newest first
       </p>
+      {applicants.length > 0 && (
+        <SelectAllHeader
+          visibleIds={visibleIds}
+          selectedIds={selection.selectedIds}
+          onToggle={selection.toggleVisible}
+        />
+      )}
       {error && <p className="form-error">{error}</p>}
       {applicants.length === 0 ? (
         <div className="empty">
           <h2>{emptyCopy}</h2>
-          <p>Imported applicants stay on {OFFICES[office].short} only. This list never texts anyone.</p>
+          <p>Imported applicants stay on {OFFICES[office].short} only. Select people to text them from this desk.</p>
         </div>
       ) : (
         applicants.map((applicant) => (
           <article key={applicant.id} className="zip-card" data-testid="zip-card">
             <header>
+              <PersonSelect
+                id={applicant.id}
+                name={applicant.name}
+                checked={selection.selectedIds.has(applicant.id)}
+                onChange={(checked) => selection.toggle(applicant.id, checked)}
+              />
               <strong>
                 {applicant.name}
+                {applicant.lastTextedAt && (
+                  <span className="bulk-texted" data-testid="texted-badge">
+                    {formatTextedBadge(applicant.lastTextedAt)}
+                  </span>
+                )}
                 {applicant.submittedBefore && (
                   <span className="zip-flag" data-testid="zip-submitted-before">
                     {applicant.submittedBefore.message}
@@ -235,6 +264,25 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
             )}
           </article>
         ))
+      )}
+      <BulkTextBar
+        count={selection.selectedVisible.length}
+        ready={textingReady}
+        onText={() => setComposeOpen(true)}
+        onClear={selection.clear}
+      />
+      {composeOpen && (
+        <BulkTextDialog
+          office={office}
+          list="zip"
+          ids={selection.selectedVisible}
+          unlocked={unlocked}
+          onNeedUnlock={openUnlock}
+          onClose={() => setComposeOpen(false)}
+          onSent={() => {
+            void pull();
+          }}
+        />
       )}
     </section>
   );

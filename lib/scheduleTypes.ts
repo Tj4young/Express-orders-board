@@ -33,6 +33,10 @@ export type SchedulerInquiry = {
   notes: InquiryNote[];
   status: InquiryStatus;
   bookingId: string | null;
+  lastTextedAt: string | null;
+  lastOutboundText: string | null;
+  lastTextedBy: string | null;
+  doNotText: boolean;
   createdAt: string;
   updatedAt: string;
 };
