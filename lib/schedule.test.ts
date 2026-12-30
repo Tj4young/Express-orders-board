@@ -26,6 +26,7 @@ import { POST as STAFF_ACTION } from "../app/api/schedule/bookings/[id]/route";
 import { GET as LIST_INQUIRIES, POST as ADD_INQUIRY } from "../app/api/scheduler/inquiries/route";
 import { POST as INQUIRY_ACTION } from "../app/api/schedule/inquiries/[id]/route";
 import { resetInquiryStoresForTests } from "./inquiryStore";
+import { resetZipStoresForTests } from "./zipStore";
 import { resetIecRepositoryForTests, getIecRepository } from "./iecStore";
 import { getPipelineRepository, resetPipelineStoresForTests } from "./iecPipelineStore";
 import {
@@ -49,6 +50,7 @@ function resetAll() {
   resetPipelineStoresForTests();
   resetScheduleStoresForTests();
   resetInquiryStoresForTests();
+  resetZipStoresForTests();
   rmSync(process.env.IEC_FILE as string, { force: true });
   rmSync(process.env.IEC_PIPELINE_FILE as string, { force: true });
   rmSync(process.env.SCHEDULE_FILE_TEMPE as string, { force: true });

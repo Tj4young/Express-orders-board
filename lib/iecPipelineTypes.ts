@@ -32,6 +32,7 @@ export type PipelinePerson = {
   source: string;
   dateSpokenTo: string;
   notes: string;
+  doNotAutoText: boolean;
   status: PipelineStatus;
   linkedCandidateId: string | null;
   lastTextedAt: string | null;

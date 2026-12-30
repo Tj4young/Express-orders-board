@@ -58,6 +58,7 @@ export async function previewBulkRecipients(options: {
 }
 
 function skipReason(person: PipelinePerson, stop: { phones: string[] }, now: Date): string | null {
+  if (person.doNotAutoText) return "do not auto text";
   if (person.status === "do_not_text" || person.status === "moved" || person.replyClass === "stop") return "do-not-text";
   if (phoneOnStopList({ schemaVersion: 1, phones: stop.phones, updatedAt: "" }, person.phone)) return "STOP";
   if (textedWithinDay(person.lastTextedAt, now)) return "texted in the last 24 hours";

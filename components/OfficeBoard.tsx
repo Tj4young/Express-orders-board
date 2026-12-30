@@ -285,6 +285,10 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
                 <strong>Lost</strong>
                 <span>Competitor filled report</span>
               </button>
+              <Link className="hero-tile" href={`/${office}/zip`} data-testid="zip-tab-link">
+                <strong>ZipRecruiter</strong>
+                <span>{info.short} applicants</span>
+              </Link>
               <Link className="hero-tile" href={`/${office}/interviews`} data-testid="phone-interviews-link">
                 <strong>Phone interviews</strong>
                 <span>{info.short} scheduler</span>

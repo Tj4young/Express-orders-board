@@ -124,6 +124,20 @@ async function writeZipBlob(office: OfficeId, blob: ZipOfficeBlob): Promise<void
  */
 export async function linkZipApplicantBooking(booking: PhoneBooking): Promise<void> {
   const office = booking.office;
+  try {
+    const { getZipRepository } = await import("./zipStore");
+    const zip = getZipRepository(office);
+    const state = await zip.read();
+    for (const applicant of state.applicants) {
+      const phoneMatch = applicant.phone === booking.phone;
+      const refMatch = Boolean(booking.sourceRef) && applicant.id === booking.sourceRef;
+      if (!phoneMatch && !refMatch) continue;
+      await zip.setStatus(applicant.id, "phone_interview_booked");
+    }
+    return;
+  } catch {
+    // Fall through to the raw store path if the Zip repository is unavailable.
+  }
   const apply = async () => {
     const blob = await readZipBlob(office);
     if (!blob || !Array.isArray(blob.applicants) || blob.applicants.length === 0) return;

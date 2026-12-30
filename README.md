@@ -69,6 +69,8 @@ Replace `your-site` with the address Vercel gave you.
 | Wins / Hall of Fame | `https://your-site.vercel.app/wins` |
 | Lost orders | `https://your-site.vercel.app/lost` |
 | IEC interviews | `https://your-site.vercel.app/iec` |
+| Tempe ZipRecruiter | `https://your-site.vercel.app/tempe/zip` |
+| Mesa ZipRecruiter | `https://your-site.vercel.app/mesa/zip` |
 | Tempe phone interviews | `https://your-site.vercel.app/tempe/interviews` |
 | Mesa phone interviews | `https://your-site.vercel.app/mesa/interviews` |
 
@@ -104,6 +106,12 @@ The **IEC** page tracks International Education Corporation candidates for Mesa.
 Texting stays off until `IEC_TEXTING_ENABLED=true`. Also set `WHIPPY_API_KEY`, `WHIPPY_CHANNEL_ID`, and `CRON_SECRET`. Optional `IEC_TEST_PHONE` redirects every send to that number. Register the Whippy webhook at `/api/iec/whippy-webhook` (signature, or `?secret=` matching `WHIPPY_WEBHOOK_SECRET`). Vercel Cron calls `/api/iec/cron` at 6:30 AM, 8:00 AM, and 9:00 AM Arizona time. Pipeline bulk texts use the same Mesa Whippy account, honor quiet hours, skip STOP and anyone texted in the last 24 hours, and wait for Confirm plus the team passcode.
 
 `POST /api/iec/import` loads historical candidates or pipeline rows from JSON or CSV. Auth is the team passcode or `Authorization: Bearer` with `IMPORT_TOKEN`. Import writes storage only and never sends a text. Candidate rows upsert by phone plus interview date and time, so repeat IEC submissions stay separate records. Imported candidates get `source: "import"` and `doNotAutoText: true`. Staff can still tap Send now.
+
+## ZipRecruiter applicants
+
+Each office has its own **ZipRecruiter** tab from the office home. Unlock with the team passcode. Tempe never sees Mesa applicants, and Mesa never sees Tempe applicants. The list shows name, phone, email, posting, job location, applied date, date pulled, and status. Filter by posting and applied date, search by name or phone, newest first. **Open ZipRecruiter** uses that office's URL in `lib/offices.ts`. Change `zipRecruiterUrl` there if an office later gets its own employer dashboard link.
+
+`POST /api/zip/import` loads applicants with `Authorization: Bearer` and `ZIP_IMPORT_TOKEN`, or `IMPORT_TOKEN` if the Zip token is unset. Body: `{ office, applicants: [{ name, phone, email, jobId, jobTitle, location, appliedAt, candidateUrl }], dryRun }`. Name and phone are required. `candidateUrl` is optional. Rows upsert by phone plus job id. Import never sends a text. **Move to pipeline** copies the person into that office's pipeline with `source: "ziprecruiter"` and `doNotAutoText: true`, and still sends nothing. Mesa uses the IEC pipeline. Tempe uses its own pipeline list so the offices stay apart. Do not put real candidate data in the repo.
 
 ## Phone interviews
 

@@ -46,6 +46,10 @@ export function OfficeProvider({ children }: { children: React.ReactNode }) {
         router.push(`/${next}/interviews`);
         return;
       }
+      if (pathname === "/tempe/zip" || pathname === "/mesa/zip") {
+        router.push(`/${next}/zip`);
+        return;
+      }
       if (pathname === "/tempe" || pathname === "/mesa" || pathname === "/") {
         router.push(`/${next}`);
       }
