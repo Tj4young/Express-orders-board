@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { OFFICES } from "@/lib/offices";
-import { formatPrettyDate } from "@/lib/time";
+import { formatPrettyDate, formatPrettyDateTime } from "@/lib/time";
 import type { OfficeId } from "@/lib/types";
 import {
   STATUS_LABELS,
   type OfficeScheduleConfig,
   type OpenSlot,
   type PhoneBookingView,
+  type SchedulerInquiryView,
 } from "@/lib/scheduleTypes";
 
 import { useBoard } from "./BoardProvider";
@@ -20,6 +21,7 @@ import { SiteHeader } from "./SiteHeader";
 import "./phone-interviews.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
+const AUTHOR_KEY = "express-scheduler-note-author";
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 async function scheduleFetch(path: string, init?: RequestInit) {
@@ -34,9 +36,17 @@ async function scheduleFetch(path: string, init?: RequestInit) {
     config?: OfficeScheduleConfig;
     slots?: OpenSlot[];
     booking?: PhoneBookingView;
+    inquiries?: SchedulerInquiryView[];
+    inquiry?: SchedulerInquiryView;
+    count?: number;
   };
   if (!response.ok) throw new Error(body.error || "That didn't save. Try again.");
   return body;
+}
+
+function storedAuthor() {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(AUTHOR_KEY) ?? "";
 }
 
 function statusClass(status: PhoneBookingView["status"]) {
@@ -50,8 +60,13 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
   const { office: selectedOffice } = useOffice();
   const { unlocked, openUnlock } = useBoard();
   const info = OFFICES[office];
-  const [range, setRange] = useState<"today" | "week">("today");
+  const [tab, setTab] = useState<"inquiries" | "today" | "week">("inquiries");
   const [bookings, setBookings] = useState<PhoneBookingView[]>([]);
+  const [inquiries, setInquiries] = useState<SchedulerInquiryView[]>([]);
+  const [inquiryCount, setInquiryCount] = useState(0);
+  const [author, setAuthor] = useState("");
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [bookInquiryId, setBookInquiryId] = useState<string | null>(null);
   const [config, setConfig] = useState<OfficeScheduleConfig | null>(null);
   const [error, setError] = useState("");
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -69,17 +84,27 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
   const pull = useCallback(async () => {
     if (!unlocked) {
       setBookings([]);
+      setInquiries([]);
+      setInquiryCount(0);
       return;
     }
     try {
-      const body = await scheduleFetch(`/api/schedule?office=${office}&range=${range}`);
-      setBookings(body.bookings ?? []);
-      setConfig(body.config ?? null);
+      const inquiryBody = await scheduleFetch(`/api/schedule/inquiries?office=${office}`);
+      setInquiries(inquiryBody.inquiries ?? []);
+      setInquiryCount(inquiryBody.count ?? 0);
+      if (tab !== "inquiries") {
+        const body = await scheduleFetch(`/api/schedule?office=${office}&range=${tab}`);
+        setBookings(body.bookings ?? []);
+        setConfig(body.config ?? null);
+      } else {
+        const body = await scheduleFetch(`/api/schedule?office=${office}&range=today`);
+        setConfig(body.config ?? null);
+      }
       setError("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Phone interviews didn't load.");
     }
-  }, [unlocked, office, range]);
+  }, [unlocked, office, tab]);
 
   useEffect(() => {
     void pull();
@@ -87,6 +112,10 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
     const timer = window.setInterval(() => void pull(), 4000);
     return () => window.clearInterval(timer);
   }, [pull, unlocked]);
+
+  useEffect(() => {
+    setAuthor(storedAuthor());
+  }, []);
 
   const grouped = useMemo(() => {
     const days = new Map<string, PhoneBookingView[]>();
@@ -130,6 +159,7 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
   }
 
   async function openReschedule(id: string) {
+    setBookInquiryId(null);
     setRescheduleId(id);
     try {
       const body = await scheduleFetch(`/api/schedule/slots?office=${office}&days=7`);
@@ -139,7 +169,35 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
     }
   }
 
+  async function openBookInquiry(id: string) {
+    setRescheduleId(null);
+    setBookInquiryId(id);
+    try {
+      const body = await scheduleFetch(`/api/schedule/slots?office=${office}&days=7`);
+      setSlots(body.slots ?? []);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Open slots didn't load.");
+    }
+  }
+
   async function moveToSlot(slotStart: string) {
+    if (bookInquiryId) {
+      setPendingId(bookInquiryId);
+      try {
+        await scheduleFetch(`/api/schedule/inquiries/${bookInquiryId}`, {
+          method: "POST",
+          body: JSON.stringify({ office, action: "book", slotStart }),
+        });
+        setBookInquiryId(null);
+        setTab("today");
+        await pull();
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "That didn't save.");
+      } finally {
+        setPendingId(null);
+      }
+      return;
+    }
     if (!rescheduleId) return;
     setPendingId(rescheduleId);
     try {
@@ -151,6 +209,46 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
       await pull();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "That didn't save.");
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  async function inquiryAct(id: string, action: string) {
+    setPendingId(id);
+    try {
+      await scheduleFetch(`/api/schedule/inquiries/${id}`, {
+        method: "POST",
+        body: JSON.stringify({ office, action }),
+      });
+      await pull();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "That didn't save.");
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  async function saveNote(id: string) {
+    const text = (noteDrafts[id] ?? "").trim();
+    if (!text) return;
+    let name = author.trim();
+    if (!name) {
+      name = window.prompt("Your name for this note")?.trim() ?? "";
+      if (!name) return;
+      window.localStorage.setItem(AUTHOR_KEY, name);
+      setAuthor(name);
+    }
+    setPendingId(id);
+    try {
+      await scheduleFetch(`/api/schedule/inquiries/${id}`, {
+        method: "POST",
+        body: JSON.stringify({ office, action: "note", author: name, text }),
+      });
+      setNoteDrafts((current) => ({ ...current, [id]: "" }));
+      await pull();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "That note didn't save.");
     } finally {
       setPendingId(null);
     }
@@ -197,20 +295,33 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
         ) : (
           <section className="phone-panel">
             <div className="phone-toolbar">
-              <div className="phone-range" role="tablist" aria-label="Interview range">
+              <div className="phone-range" role="tablist" aria-label="Scheduler tabs">
                 <button
-                  className={`btn btn-ghost${range === "today" ? " is-active" : ""}`}
+                  className={`btn btn-ghost${tab === "inquiries" ? " is-active" : ""}`}
+                  type="button"
+                  data-testid="phone-tab-inquiries"
+                  onClick={() => setTab("inquiries")}
+                >
+                  Inquiries
+                  {inquiryCount > 0 && (
+                    <span className="phone-badge" data-testid="inquiry-count">
+                      {inquiryCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  className={`btn btn-ghost${tab === "today" ? " is-active" : ""}`}
                   type="button"
                   data-testid="phone-range-today"
-                  onClick={() => setRange("today")}
+                  onClick={() => setTab("today")}
                 >
                   Today
                 </button>
                 <button
-                  className={`btn btn-ghost${range === "week" ? " is-active" : ""}`}
+                  className={`btn btn-ghost${tab === "week" ? " is-active" : ""}`}
                   type="button"
                   data-testid="phone-range-week"
-                  onClick={() => setRange("week")}
+                  onClick={() => setTab("week")}
                 >
                   This week
                 </button>
@@ -355,9 +466,9 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
                 </div>
               </form>
             )}
-            {rescheduleId && (
+            {(rescheduleId || bookInquiryId) && (
               <div className="phone-settings" data-testid="phone-reschedule">
-                <h2>Pick a new time</h2>
+                <h2>{bookInquiryId ? "Pick a phone interview time" : "Pick a new time"}</h2>
                 <div className="phone-slot-list">
                   {slots.map((slot) => (
                     <button
@@ -370,14 +481,134 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
                     </button>
                   ))}
                 </div>
-                <button className="btn btn-ghost" type="button" onClick={() => setRescheduleId(null)}>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => {
+                    setRescheduleId(null);
+                    setBookInquiryId(null);
+                  }}
+                >
                   Cancel
                 </button>
               </div>
             )}
-            {grouped.length === 0 ? (
+            {tab === "inquiries" ? (
+              inquiries.length === 0 ? (
+                <div className="empty">
+                  <h2>No open inquiries</h2>
+                  <p>When someone texts YES, they show up here for {info.short} until they are booked.</p>
+                </div>
+              ) : (
+                inquiries.map((inquiry) => (
+                  <article key={inquiry.id} className="phone-card" data-testid="inquiry-card">
+                    <header>
+                      <strong>
+                        {inquiry.name}
+                        {inquiry.submittedBefore && (
+                          <span className="phone-flag" data-testid="inquiry-submitted-before">
+                            {inquiry.submittedBefore.message}
+                          </span>
+                        )}
+                      </strong>
+                      <span className="phone-status">{inquiry.sourceLabel}</span>
+                    </header>
+                    <div className="phone-call-row">
+                      <a className="phone-call" href={`tel:${inquiry.phone}`} data-testid="inquiry-call">
+                        {inquiry.phoneLabel}
+                      </a>
+                      <button
+                        className="btn btn-ghost phone-copy"
+                        type="button"
+                        data-testid="inquiry-copy"
+                        onClick={() => void copyPhone(inquiry.phone, inquiry.phoneLabel)}
+                      >
+                        {copied === inquiry.phone ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                    {(inquiry.jobTitle || inquiry.orderId) && (
+                      <p className="phone-meta">
+                        {inquiry.jobTitle}
+                        {inquiry.jobTitle && inquiry.orderId ? " · " : ""}
+                        {inquiry.orderId ? `Order ${inquiry.orderId}` : ""}
+                      </p>
+                    )}
+                    <p className="phone-meta">Replied {inquiry.repliedLabel}</p>
+                    {inquiry.replyText && <p className="inquiry-reply">“{inquiry.replyText}”</p>}
+                    <div className="inquiry-notes" data-testid="inquiry-notes">
+                      <p className="phone-meta">Notes</p>
+                      {inquiry.notes.length === 0 ? (
+                        <p className="phone-meta">No notes yet.</p>
+                      ) : (
+                        inquiry.notes.map((note) => (
+                          <p key={note.id} className="inquiry-note">
+                            <strong>{note.author}</strong> · {formatPrettyDateTime(note.at)}
+                            <span>{note.text}</span>
+                          </p>
+                        ))
+                      )}
+                      <div className="inquiry-note-form">
+                        <input
+                          value={noteDrafts[inquiry.id] ?? ""}
+                          placeholder="left voicemail, wants mornings only…"
+                          data-testid="inquiry-note-input"
+                          onChange={(event) =>
+                            setNoteDrafts((current) => ({ ...current, [inquiry.id]: event.target.value }))
+                          }
+                        />
+                        <button
+                          className="btn btn-ghost"
+                          type="button"
+                          data-testid="inquiry-note-save"
+                          disabled={pendingId === inquiry.id}
+                          onClick={() => void saveNote(inquiry.id)}
+                        >
+                          Add note
+                        </button>
+                      </div>
+                    </div>
+                    <div className="phone-actions">
+                      <button
+                        className="btn btn-primary"
+                        type="button"
+                        data-testid="inquiry-book"
+                        disabled={pendingId === inquiry.id}
+                        onClick={() => void openBookInquiry(inquiry.id)}
+                      >
+                        Book
+                      </button>
+                      <button
+                        className="btn btn-ghost"
+                        type="button"
+                        disabled={pendingId === inquiry.id}
+                        onClick={() => void inquiryAct(inquiry.id, "not_interested")}
+                      >
+                        Not interested
+                      </button>
+                      <button
+                        className="btn btn-ghost"
+                        type="button"
+                        disabled={pendingId === inquiry.id}
+                        onClick={() => void inquiryAct(inquiry.id, "not_a_fit")}
+                      >
+                        Not a fit
+                      </button>
+                      <button
+                        className="btn btn-ghost"
+                        type="button"
+                        data-testid="inquiry-pipeline"
+                        disabled={pendingId === inquiry.id}
+                        onClick={() => void inquiryAct(inquiry.id, "move_to_pipeline")}
+                      >
+                        Move to pipeline
+                      </button>
+                    </div>
+                  </article>
+                ))
+              )
+            ) : grouped.length === 0 ? (
               <div className="empty">
-                <h2>{range === "today" ? "No phone interviews today" : "No phone interviews this week"}</h2>
+                <h2>{tab === "today" ? "No phone interviews today" : "No phone interviews this week"}</h2>
                 <p>When Terry books a slot, it shows up here for {info.short} only.</p>
               </div>
             ) : (
@@ -413,6 +644,16 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
                       </div>
                       <p className="phone-meta">{booking.sourceLabel}</p>
                       {booking.notes && <p className="phone-meta">{booking.notes}</p>}
+                      {booking.noteThread?.length > 0 && (
+                        <div className="inquiry-notes">
+                          {booking.noteThread.map((note) => (
+                            <p key={note.id} className="inquiry-note">
+                              <strong>{note.author}</strong> · {formatPrettyDateTime(note.at)}
+                              <span>{note.text}</span>
+                            </p>
+                          ))}
+                        </div>
+                      )}
                       {booking.status === "booked" && (
                         <div className="phone-actions">
                           <button

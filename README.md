@@ -115,6 +115,8 @@ Each office has its own **Phone interviews** tab. Terry books slots with `Author
 
 Mesa **Move to in-person interview** adds the person to IEC interviews with `doNotAutoText: true` and does not send a text.
 
+The **Inquiries** tab lists people who replied YES and are not booked yet. Texting bots add them with `POST /api/scheduler/inquiries` and `SCHEDULER_TOKEN`. Body: `{ office, firstName, lastName, phone, source, jobTitle?, orderId?, replyText?, repliedAt? }`. Source is `ziprecruiter`, `matched_list`, `online_app`, or `text_reply`. The same phone updates that office's inquiry and appends the reply. `GET /api/scheduler/inquiries?office=mesa` lists open inquiries. Staff can add Phoenix-time notes, book a slot, mark not interested or not a fit, or move the person to the pipeline. Notes carry onto the booked interview.
+
 ## How the scoreboard works
 
 The Battle page compares the offices in **Arizona time**. Weeks run Monday through Sunday.

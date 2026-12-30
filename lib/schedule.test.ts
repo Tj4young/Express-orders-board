@@ -14,6 +14,8 @@ process.env.SCHEDULE_FILE_TEMPE = path.join(mkdtempSync(path.join(tmpdir(), "sch
 process.env.SCHEDULE_FILE_MESA = path.join(mkdtempSync(path.join(tmpdir(), "sched-mesa-")), "interviews.json");
 process.env.ZIP_FILE_TEMPE = path.join(mkdtempSync(path.join(tmpdir(), "sched-zip-tempe-")), "zip.json");
 process.env.ZIP_FILE_MESA = path.join(mkdtempSync(path.join(tmpdir(), "sched-zip-mesa-")), "zip.json");
+process.env.INQUIRY_FILE_TEMPE = path.join(mkdtempSync(path.join(tmpdir(), "sched-inq-tempe-")), "inquiries.json");
+process.env.INQUIRY_FILE_MESA = path.join(mkdtempSync(path.join(tmpdir(), "sched-inq-mesa-")), "inquiries.json");
 
 import { GET as GET_SLOTS } from "../app/api/schedule/slots/route";
 import { POST as BOOK } from "../app/api/schedule/book/route";
@@ -21,6 +23,9 @@ import { POST as CANCEL } from "../app/api/schedule/cancel/route";
 import { POST as RESCHEDULE } from "../app/api/schedule/reschedule/route";
 import { GET as LIST } from "../app/api/schedule/route";
 import { POST as STAFF_ACTION } from "../app/api/schedule/bookings/[id]/route";
+import { GET as LIST_INQUIRIES, POST as ADD_INQUIRY } from "../app/api/scheduler/inquiries/route";
+import { POST as INQUIRY_ACTION } from "../app/api/schedule/inquiries/[id]/route";
+import { resetInquiryStoresForTests } from "./inquiryStore";
 import { resetIecRepositoryForTests, getIecRepository } from "./iecStore";
 import { getPipelineRepository, resetPipelineStoresForTests } from "./iecPipelineStore";
 import {
@@ -43,12 +48,15 @@ function resetAll() {
   resetIecRepositoryForTests();
   resetPipelineStoresForTests();
   resetScheduleStoresForTests();
+  resetInquiryStoresForTests();
   rmSync(process.env.IEC_FILE as string, { force: true });
   rmSync(process.env.IEC_PIPELINE_FILE as string, { force: true });
   rmSync(process.env.SCHEDULE_FILE_TEMPE as string, { force: true });
   rmSync(process.env.SCHEDULE_FILE_MESA as string, { force: true });
   rmSync(process.env.ZIP_FILE_TEMPE as string, { force: true });
   rmSync(process.env.ZIP_FILE_MESA as string, { force: true });
+  rmSync(process.env.INQUIRY_FILE_TEMPE as string, { force: true });
+  rmSync(process.env.INQUIRY_FILE_MESA as string, { force: true });
 }
 
 async function nextOpenSlot(office: "tempe" | "mesa" = "mesa"): Promise<string> {
@@ -462,4 +470,188 @@ test("Zip applicant link is skipped when the store is missing and applied when i
   const { readZipApplicantsForTests } = await import("./scheduleLinks");
   const applicants = await readZipApplicantsForTests("tempe");
   assert.equal(applicants[0]?.status, "phone_interview_booked");
+});
+
+test("inquiry API requires the scheduler token, dedupes by phone, and never texts", async () => {
+  resetAll();
+  let sends = 0;
+  setWhippyClientForTests({
+    async listChannels() {
+      return [{ id: "ch", name: "Mesa", phone: "+14805550000" }];
+    },
+    async sendSms() {
+      sends += 1;
+      return { id: "msg-inq" };
+    },
+  });
+  const denied = await ADD_INQUIRY(
+    new Request("http://local/api/scheduler/inquiries", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer wrong-token" },
+      body: JSON.stringify({
+        office: "mesa",
+        firstName: "Riley",
+        lastName: "Example",
+        phone: "4805550144",
+        source: "ziprecruiter",
+        replyText: "YES",
+      }),
+    }),
+  );
+  assert.equal(denied.status, 401);
+
+  const created = await ADD_INQUIRY(
+    new Request("http://local/api/scheduler/inquiries", {
+      method: "POST",
+      headers: token,
+      body: JSON.stringify({
+        office: "mesa",
+        firstName: "Riley",
+        lastName: "Example",
+        phone: "4805550144",
+        source: "ZipRecruiter",
+        jobTitle: "EXAMPLE Warehouse",
+        replyText: "YES",
+        repliedAt: "2026-12-30T18:00:00.000Z",
+      }),
+    }),
+  );
+  assert.equal(created.status, 201);
+  const again = await ADD_INQUIRY(
+    new Request("http://local/api/scheduler/inquiries", {
+      method: "POST",
+      headers: token,
+      body: JSON.stringify({
+        office: "mesa",
+        firstName: "Riley",
+        lastName: "Example",
+        phone: "4805550144",
+        source: "text_reply",
+        replyText: "YES mornings only",
+      }),
+    }),
+  );
+  assert.equal(again.status, 200);
+  const listed = await LIST_INQUIRIES(
+    new Request("http://local/api/scheduler/inquiries?office=mesa", { headers: token }),
+  );
+  const body = (await listed.json()) as {
+    count: number;
+    inquiries: Array<{ phone: string; replies: unknown[]; replyText: string; office: string }>;
+  };
+  assert.equal(body.count, 1);
+  assert.equal(body.inquiries[0]?.replies.length, 2);
+  assert.equal(body.inquiries[0]?.replyText, "YES mornings only");
+  assert.equal(sends, 0);
+  setWhippyClientForTests(null);
+});
+
+test("inquiries stay on one office and notes carry onto the booking", async () => {
+  resetAll();
+  await ADD_INQUIRY(
+    new Request("http://local/api/scheduler/inquiries", {
+      method: "POST",
+      headers: token,
+      body: JSON.stringify({
+        office: "mesa",
+        firstName: "Avery",
+        lastName: "Example",
+        phone: "4805550188",
+        source: "matched_list",
+        jobTitle: "EXAMPLE Forklift",
+        orderId: "order-example-1",
+        replyText: "YES",
+      }),
+    }),
+  );
+  await ADD_INQUIRY(
+    new Request("http://local/api/scheduler/inquiries", {
+      method: "POST",
+      headers: token,
+      body: JSON.stringify({
+        office: "tempe",
+        firstName: "Casey",
+        lastName: "Example",
+        phone: "4805550166",
+        source: "online_app",
+        replyText: "Interested",
+      }),
+    }),
+  );
+  const mesaList = await LIST_INQUIRIES(
+    new Request("http://local/api/scheduler/inquiries?office=mesa", { headers: passcode }),
+  );
+  const tempeList = await LIST_INQUIRIES(
+    new Request("http://local/api/scheduler/inquiries?office=tempe", { headers: passcode }),
+  );
+  const mesaBody = (await mesaList.json()) as { inquiries: Array<{ id: string; firstName: string; office: string }> };
+  const tempeBody = (await tempeList.json()) as { inquiries: Array<{ firstName: string; office: string }> };
+  assert.equal(mesaBody.inquiries.every((row) => row.office === "mesa"), true);
+  assert.equal(tempeBody.inquiries.every((row) => row.office === "tempe"), true);
+  assert.equal(mesaBody.inquiries[0]?.firstName, "Avery");
+  assert.equal(tempeBody.inquiries[0]?.firstName, "Casey");
+
+  const inquiryId = mesaBody.inquiries[0]!.id;
+  const noted = await INQUIRY_ACTION(
+    new Request(`http://local/api/schedule/inquiries/${inquiryId}`, {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify({ office: "mesa", action: "note", author: "Alex", text: "left voicemail" }),
+    }),
+    { params: Promise.resolve({ id: inquiryId }) },
+  );
+  assert.equal(noted.status, 200);
+
+  const slotStart = await nextOpenSlot("mesa");
+  const booked = await INQUIRY_ACTION(
+    new Request(`http://local/api/schedule/inquiries/${inquiryId}`, {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify({ office: "mesa", action: "book", slotStart }),
+    }),
+    { params: Promise.resolve({ id: inquiryId }) },
+  );
+  assert.equal(booked.status, 200);
+  const bookedBody = (await booked.json()) as {
+    booking: { notes: string; noteThread: Array<{ author: string; text: string }> };
+  };
+  assert.match(bookedBody.booking.notes, /left voicemail/);
+  assert.equal(bookedBody.booking.noteThread[0]?.author, "Alex");
+  assert.equal(bookedBody.booking.noteThread[0]?.text, "left voicemail");
+
+  const after = await LIST_INQUIRIES(
+    new Request("http://local/api/scheduler/inquiries?office=mesa", { headers: passcode }),
+  );
+  const afterBody = (await after.json()) as { count: number };
+  assert.equal(afterBody.count, 0);
+});
+
+test("inquiry submitted-before flag uses Mesa pipeline phones", async () => {
+  resetAll();
+  await getPipelineRepository().upsert({
+    firstName: "Avery",
+    lastName: "Example",
+    phone: "4805550188",
+    office: "mesa",
+    source: "staff",
+  });
+  await ADD_INQUIRY(
+    new Request("http://local/api/scheduler/inquiries", {
+      method: "POST",
+      headers: token,
+      body: JSON.stringify({
+        office: "mesa",
+        firstName: "Avery",
+        lastName: "Example",
+        phone: "4805550188",
+        source: "ziprecruiter",
+        replyText: "YES",
+      }),
+    }),
+  );
+  const listed = await LIST_INQUIRIES(
+    new Request("http://local/api/scheduler/inquiries?office=mesa", { headers: passcode }),
+  );
+  const body = (await listed.json()) as { inquiries: Array<{ submittedBefore: { message: string } | null }> };
+  assert.match(body.inquiries[0]?.submittedBefore?.message ?? "", /Submitted before/);
 });

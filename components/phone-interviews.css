@@ -6,7 +6,48 @@
   align-items: center;
 }
 .phone-toolbar .btn { min-height: 44px; }
-.phone-range { display: flex; gap: 6px; }
+.phone-range { display: flex; flex-wrap: wrap; gap: 6px; }
+.phone-badge {
+  display: inline-flex;
+  min-width: 1.4rem;
+  justify-content: center;
+  margin-left: 6px;
+  border-radius: 999px;
+  padding: 0 6px;
+  background: #fff4d6;
+  color: #8a5a00;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.phone-range .btn.is-active .phone-badge { background: white; color: var(--express-dark); }
+.inquiry-reply { margin: 0; font-weight: 700; }
+.inquiry-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 2px;
+}
+.inquiry-note {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--slate);
+  font-weight: 650;
+}
+.inquiry-note span { color: var(--ink); }
+.inquiry-note-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inquiry-note-form input {
+  flex: 1 1 180px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
 .phone-range .btn.is-active {
   background: var(--express);
   color: white;

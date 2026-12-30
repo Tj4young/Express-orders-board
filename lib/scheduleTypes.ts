@@ -1,6 +1,56 @@
 import type { OfficeId } from "./types";
 
-export type ScheduleSource = "ziprecruiter" | "online_app" | "pipeline";
+export type ScheduleSource = "ziprecruiter" | "online_app" | "pipeline" | "matched_list" | "text_reply";
+
+export type InquirySource = "ziprecruiter" | "matched_list" | "online_app" | "text_reply";
+
+export type InquiryStatus = "open" | "booked" | "not_interested" | "not_a_fit" | "moved_to_pipeline";
+
+export type InquiryNote = {
+  id: string;
+  author: string;
+  text: string;
+  at: string;
+};
+
+export type InquiryReply = {
+  text: string;
+  at: string;
+};
+
+export type SchedulerInquiry = {
+  id: string;
+  office: OfficeId;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  source: InquirySource;
+  jobTitle: string;
+  orderId: string;
+  replyText: string;
+  repliedAt: string;
+  replies: InquiryReply[];
+  notes: InquiryNote[];
+  status: InquiryStatus;
+  bookingId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OfficeInquiryState = {
+  schemaVersion: number;
+  office: OfficeId;
+  inquiries: SchedulerInquiry[];
+  updatedAt: string;
+};
+
+export type SchedulerInquiryView = SchedulerInquiry & {
+  name: string;
+  phoneLabel: string;
+  sourceLabel: string;
+  repliedLabel: string;
+  submittedBefore: SubmittedBeforeFlag | null;
+};
 
 export type BookingStatus =
   | "booked"
@@ -30,6 +80,7 @@ export type PhoneBooking = {
   sourceRef: string;
   slotStart: string;
   notes: string;
+  noteThread: InquiryNote[];
   status: BookingStatus;
   iecCandidateId: string | null;
   createdAt: string;
@@ -72,12 +123,37 @@ export const BOOKING_STATUSES: BookingStatus[] = [
   "cancelled",
 ];
 
-export const SCHEDULE_SOURCES: ScheduleSource[] = ["ziprecruiter", "online_app", "pipeline"];
+export const SCHEDULE_SOURCES: ScheduleSource[] = [
+  "ziprecruiter",
+  "online_app",
+  "pipeline",
+  "matched_list",
+  "text_reply",
+];
+
+export const INQUIRY_SOURCES: InquirySource[] = ["ziprecruiter", "matched_list", "online_app", "text_reply"];
+
+export const INQUIRY_STATUSES: InquiryStatus[] = [
+  "open",
+  "booked",
+  "not_interested",
+  "not_a_fit",
+  "moved_to_pipeline",
+];
 
 export const SOURCE_LABELS: Record<ScheduleSource, string> = {
   ziprecruiter: "ZipRecruiter",
   online_app: "Online app",
   pipeline: "Pipeline",
+  matched_list: "Matched list",
+  text_reply: "Text reply",
+};
+
+export const INQUIRY_SOURCE_LABELS: Record<InquirySource, string> = {
+  ziprecruiter: "ZipRecruiter",
+  matched_list: "Matched list",
+  online_app: "Online app",
+  text_reply: "Text reply",
 };
 
 export const STATUS_LABELS: Record<BookingStatus, string> = {

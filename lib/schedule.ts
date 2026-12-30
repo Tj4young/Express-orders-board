@@ -218,7 +218,7 @@ export function parseSlotStart(value: unknown): string {
 
 export function parseSource(value: unknown): ScheduleSource {
   if (typeof value !== "string" || !SCHEDULE_SOURCES.includes(value as ScheduleSource)) {
-    throw new BoardError("Source must be ziprecruiter, online_app, or pipeline.");
+    throw new BoardError("Source must be ziprecruiter, online_app, pipeline, matched_list, or text_reply.");
   }
   return value as ScheduleSource;
 }
@@ -232,6 +232,7 @@ export type BookInput = {
   sourceRef: string;
   slotStart: string;
   notes: string;
+  noteThread?: PhoneBooking["noteThread"];
 };
 
 export function parseBookInput(body: unknown): BookInput {
@@ -247,6 +248,21 @@ export function parseBookInput(body: unknown): BookInput {
     sourceRef: text(raw.sourceRef, "Source reference", 80, false),
     slotStart: parseSlotStart(raw.slotStart),
     notes: text(raw.notes, "Notes", 500, false),
+    noteThread: Array.isArray(raw.noteThread)
+      ? raw.noteThread.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const note = item as { id?: unknown; author?: unknown; text?: unknown; at?: unknown };
+          if (typeof note.text !== "string" || !note.text.trim()) return [];
+          return [
+            {
+              id: typeof note.id === "string" ? note.id : "",
+              author: typeof note.author === "string" ? note.author : "Staff",
+              text: note.text.trim().slice(0, 240),
+              at: typeof note.at === "string" ? note.at : new Date().toISOString(),
+            },
+          ];
+        })
+      : undefined,
   };
 }
 
@@ -289,6 +305,7 @@ export function bookSlot(
     sourceRef: input.sourceRef,
     slotStart: input.slotStart,
     notes: input.notes,
+    noteThread: Array.isArray(input.noteThread) ? input.noteThread : [],
     status: "booked",
     iecCandidateId: null,
     createdAt: now,
@@ -455,6 +472,7 @@ export function normalizeScheduleState(raw: unknown, office: OfficeId): OfficeSc
           sourceRef: typeof row.sourceRef === "string" ? row.sourceRef : "",
           slotStart: typeof row.slotStart === "string" ? row.slotStart : new Date().toISOString(),
           notes: typeof row.notes === "string" ? row.notes : "",
+          noteThread: Array.isArray(row.noteThread) ? row.noteThread : [],
           status: BOOKING_STATUSES.includes(row.status as BookingStatus) ? (row.status as BookingStatus) : "booked",
           iecCandidateId: typeof row.iecCandidateId === "string" ? row.iecCandidateId : null,
           createdAt: typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString(),
