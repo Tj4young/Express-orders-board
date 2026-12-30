@@ -87,6 +87,9 @@
   font-weight: 650;
 }
 .matches-drawer .bulk-text-bar { bottom: 8px; }
+.zip-panel:has(.bulk-text-bar),
+.phone-panel:has(.bulk-text-bar),
+.matches-drawer:has(.bulk-text-bar) { padding-bottom: 84px; }
 .zip-card header .person-select,
 .phone-card header .person-select,
 .match-row-top .person-select { margin-right: 2px; }

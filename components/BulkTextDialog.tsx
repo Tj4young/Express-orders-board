@@ -122,8 +122,7 @@ export function BulkTextDialog({
         <p className="eyebrow">Text selected</p>
         <h2>Compose a text</h2>
         <p className="hint">
-          {"{first name}"} fills in per person, or Hi there when the first name is missing. One SMS segment is 160
-          characters. Emoji cannot be sent.
+          {"{first name}"} fills in per person, or Hi there when the first name is missing. One SMS segment is 160 characters. Emoji cannot be sent.
         </p>
         <label className="field wide">
           Your name
@@ -156,7 +155,7 @@ export function BulkTextDialog({
         >
           {longest.length == null ? "Not plain text" : `${longest.length} / ${BULK_SMS_WARN}`}
           {longest.error ? ` · ${longest.error}` : ""}
-          {longest.warning ? ` · ${longest.warning}` : ""}
+          {!longest.error && longest.warning ? ` · ${longest.warning}` : ""}
         </p>
         <pre className="bulk-preview" data-testid="bulk-preview">
           {check.body}

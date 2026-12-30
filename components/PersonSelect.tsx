@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 export function PersonSelect({
   id,
   name,
@@ -36,10 +38,16 @@ export function SelectAllHeader({
 }) {
   const selectedVisible = visibleIds.filter((id) => selectedIds.has(id)).length;
   const allSelected = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+  const partial = selectedVisible > 0 && !allSelected;
+  const box = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = partial;
+  }, [partial]);
   return (
     <div className="select-all-row" data-testid="select-all-header">
       <label>
         <input
+          ref={box}
           type="checkbox"
           checked={allSelected}
           data-testid="select-all"
