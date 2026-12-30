@@ -2,7 +2,7 @@ import { BoardError } from "@/lib/board";
 import { importCandidates, importPipelineRows, parseImportPayload, type ImportKind } from "@/lib/iecImport";
 import { getPipelineRepository } from "@/lib/iecPipelineStore";
 import { getIecRepository } from "@/lib/iecStore";
-import { priorForPerson } from "@/lib/iecPrior";
+import { priorForPersonFromEntries } from "@/lib/iecPrior";
 import { requireImportAuth } from "@/lib/importAuth";
 import { getRepository } from "@/lib/store";
 import { fail, ok } from "@/lib/http";
@@ -26,12 +26,12 @@ export async function POST(request: Request) {
 
     if (kind === "pipeline") {
       const repo = getPipelineRepository();
-      const candidates = await getIecRepository().read();
-      const existing = new Set(candidates.candidates.map((item) => item.phone));
+      const index = await getIecRepository().readPriorIndex();
+      const existing = new Set(index.entries.map((item) => item.phone));
       const current = await repo.read();
       const imported = importPipelineRows(current, parsed.rows, clock, dryRun, existing);
       const previouslySubmitted = imported.result.preview.flatMap((row) => {
-        const prior = priorForPerson(candidates.candidates, {
+        const prior = priorForPersonFromEntries(index.entries, {
           phone: row.phone,
           firstName: row.firstName,
           lastName: row.lastName,
@@ -49,9 +49,10 @@ export async function POST(request: Request) {
     const repo = getIecRepository();
     const current = await repo.read();
     const imported = importCandidates(current, parsed.rows, recruiters, clock, dryRun);
+    const priorEntries = (await repo.readPriorIndex()).entries;
     const previouslySubmitted = imported.result.preview.flatMap((row) => {
       if (row.action === "update") return [];
-      const prior = priorForPerson(current.candidates, {
+      const prior = priorForPersonFromEntries(priorEntries, {
         phone: row.phone,
         firstName: row.firstName,
         lastName: row.lastName,

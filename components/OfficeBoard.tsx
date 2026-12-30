@@ -21,6 +21,7 @@ import { OpenOrdersDrawer } from "./OpenOrdersDrawer";
 import { OrderCard } from "./OrderCard";
 import { SavedJobs } from "./SavedJobs";
 import { SiteHeader } from "./SiteHeader";
+import { useVersionedPoll } from "./useVersionedPoll";
 
 type PanelId = "orders" | "saved" | "lost";
 
@@ -125,27 +126,22 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
   }, [filteredKey]);
 
   useEffect(() => {
-    if (!unlocked) {
-      setMatchCounts({});
-      return;
-    }
-    let cancelled = false;
-    async function pullCounts() {
+    if (!unlocked) setMatchCounts({});
+  }, [unlocked]);
+
+  useVersionedPoll(
+    async () => {
       try {
         const response = await fetch("/api/matches/counts", { cache: "no-store" });
         const body = (await response.json().catch(() => ({}))) as { counts?: Record<string, number> };
-        if (!cancelled && response.ok && body.counts) setMatchCounts(body.counts);
+        if (response.ok && body.counts) setMatchCounts(body.counts);
       } catch {
         /* Counts stay as they were until the next check. */
       }
-    }
-    void pullCounts();
-    const timer = window.setInterval(() => void pullCounts(), 4000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [unlocked]);
+    },
+    ["matches"],
+    unlocked,
+  );
 
   useEffect(() => {
     if (!unlocked) setMatchOrder(null);

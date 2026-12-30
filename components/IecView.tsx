@@ -54,6 +54,7 @@ import { OfficeBackdrop, PhotoCredit } from "./OfficeBackdrop";
 import { useOffice } from "./OfficeProvider";
 import { usePersonSelection } from "./usePersonSelection";
 import { SiteHeader } from "./SiteHeader";
+import { useVersionedPoll } from "./useVersionedPoll";
 import "./bulk-text.css";
 import "./iec-interviews.css";
 
@@ -212,11 +213,7 @@ export function IecView({ section = "classes" }: { section?: "classes" | "histor
     }
   }, [section, page, pageSize, query, dateFilter]);
 
-  useEffect(() => {
-    void pull();
-    const timer = window.setInterval(() => void pull(), 4000);
-    return () => window.clearInterval(timer);
-  }, [pull]);
+  useVersionedPoll(pull, ["iec", "iecInfo"]);
 
   useEffect(() => {
     if (!panel) return;

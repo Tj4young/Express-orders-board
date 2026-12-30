@@ -15,7 +15,8 @@ import {
   setInquiryStatus,
   upsertInquiry,
 } from "./inquiries";
-import { readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import { bumpFileVersion, bumpRedisVersion, readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import { RECORD_VERSION_KEYS } from "./versions";
 import type { Clock } from "./schedule";
 import type { InquiryStatus, OfficeInquiryState, SchedulerInquiry } from "./scheduleTypes";
 import type { OfficeId } from "./types";
@@ -103,6 +104,7 @@ export function getInquiryRepository(office: OfficeId): InquiryRepository {
     };
     const write = async (state: OfficeInquiryState) => {
       await redisCommand(env, ["SET", key, JSON.stringify({ ...state, office })]);
+      await bumpRedisVersion(env, office === "tempe" ? RECORD_VERSION_KEYS.inquiriesTempe : RECORD_VERSION_KEYS.inquiriesMesa);
     };
     const repo = createRepo(office, "redis", read, write, (change) =>
       withRedisLock(env, inquiryLockKey(office), "Someone else just updated inquiries. Try that again.", change),
@@ -118,7 +120,10 @@ export function getInquiryRepository(office: OfficeId): InquiryRepository {
   }
   const filePath = inquiryFilePath(office);
   const read = () => readJsonFile(filePath, createInitialInquiryState(office), (raw) => normalizeInquiryState(raw, office));
-  const write = (state: OfficeInquiryState) => writeJsonFile(filePath, { ...state, office });
+  const write = async (state: OfficeInquiryState) => {
+    await writeJsonFile(filePath, { ...state, office });
+    await bumpFileVersion(filePath);
+  };
   const repo = createRepo(office, "file", read, write, (change) =>
     withFileLock(filePath, "The inquiry list is busy. Try again.", change),
   );

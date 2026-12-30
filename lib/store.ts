@@ -23,6 +23,8 @@ import {
   type Clock,
 } from "./board";
 import type { BoardState, MutationResult } from "./types";
+import { bumpFileVersion, bumpRedisVersion, redisCommand, redisEnv } from "./kvStore";
+import { RECORD_VERSION_KEYS } from "./versions";
 
 const STATE_KEY = "express-orders-board:v1";
 const LOCK_KEY = "express-orders-board:lock";
@@ -62,39 +64,6 @@ function isMutation(value: unknown): value is MutationResult {
   return Boolean(value && typeof value === "object" && "celebration" in value && "state" in value);
 }
 
-function redisEnv(): { url: string; token: string } | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-  if (!url || !token) return null;
-  return { url: url.replace(/\/$/, ""), token };
-}
-
-async function redisCommand(env: { url: string; token: string }, args: (string | number)[]): Promise<unknown> {
-  let response: Response;
-  try {
-    response = await fetch(env.url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(args.map((part) => String(part))),
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch {
-    throw new BoardError("The shared board database didn't respond. Try again in a moment.", 503);
-  }
-  if (!response.ok) {
-    throw new BoardError("The shared board database didn't respond. Try again in a moment.", 503);
-  }
-  const payload = (await response.json()) as { result?: unknown; error?: string };
-  if (payload.error) {
-    throw new BoardError("The shared board database rejected the update. Try again.", 503);
-  }
-  return payload.result;
-}
-
 function createRedisRepository(env: { url: string; token: string }): BoardRepository {
   const read = async (): Promise<BoardState> => {
     const result = await redisCommand(env, ["GET", STATE_KEY]);
@@ -108,6 +77,7 @@ function createRedisRepository(env: { url: string; token: string }): BoardReposi
 
   const write = async (state: BoardState) => {
     await redisCommand(env, ["SET", STATE_KEY, JSON.stringify(state)]);
+    await bumpRedisVersion(env, RECORD_VERSION_KEYS.board);
   };
 
   const locked = async <T>(change: (state: BoardState, now: Clock) => T): Promise<T> => {
@@ -181,6 +151,7 @@ export function createFileRepository(filePath: string): BoardRepository {
     const temporary = `${filePath}.${randomUUID()}.tmp`;
     await writeFile(temporary, JSON.stringify(state), "utf8");
     await rename(temporary, filePath);
+    await bumpFileVersion(filePath);
   };
 
   const locked = <T,>(change: (state: BoardState, now: Clock) => T) =>

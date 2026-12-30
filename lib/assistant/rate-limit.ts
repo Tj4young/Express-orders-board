@@ -1,4 +1,5 @@
 import { BoardError } from "../board";
+import { redisCommand, redisEnv } from "../kvStore";
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_MESSAGES = 30;
@@ -7,34 +8,6 @@ const KEY_PREFIX = "express-assistant:rl:";
 type MemoryHit = { count: number; resetAt: number };
 
 const memory = new Map<string, MemoryHit>();
-
-function redisEnv(): { url: string; token: string } | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-  if (!url || !token) return null;
-  return { url: url.replace(/\/$/, ""), token };
-}
-
-async function redisCommand(env: { url: string; token: string }, args: (string | number)[]): Promise<unknown> {
-  const response = await fetch(env.url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(args.map((part) => String(part))),
-    cache: "no-store",
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) {
-    throw new BoardError("The shared board database didn't respond. Try again in a moment.", 503);
-  }
-  const payload = (await response.json()) as { result?: unknown; error?: string };
-  if (payload.error) {
-    throw new BoardError("The shared board database rejected the update. Try again.", 503);
-  }
-  return payload.result;
-}
 
 export function clientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");

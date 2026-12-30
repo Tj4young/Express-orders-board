@@ -24,6 +24,7 @@ import { PersonSelect, SelectAllHeader } from "./PersonSelect";
 import { SiteHeader } from "./SiteHeader";
 import { useOfficeTextingReady } from "./useOfficeTextingReady";
 import { usePersonSelection } from "./usePersonSelection";
+import { useVersionedPoll } from "./useVersionedPoll";
 import "./bulk-text.css";
 import "./phone-interviews.css";
 
@@ -119,11 +120,16 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
   }, [unlocked, office, tab]);
 
   useEffect(() => {
-    void pull();
-    if (!unlocked) return;
-    const timer = window.setInterval(() => void pull(), 4000);
-    return () => window.clearInterval(timer);
+    if (!unlocked) void pull();
   }, [pull, unlocked]);
+
+  useVersionedPoll(
+    pull,
+    office === "mesa"
+      ? ["scheduleMesa", "inquiriesMesa"]
+      : ["scheduleTempe", "inquiriesTempe"],
+    unlocked,
+  );
 
   useEffect(() => {
     setAuthor(storedAuthor());

@@ -5,7 +5,8 @@ import path from "path";
 
 import { BoardError } from "./board";
 import type { Clock } from "./iec";
-import { readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import { bumpFileVersion, bumpRedisVersion, readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import { RECORD_VERSION_KEYS } from "./versions";
 import type { OfficeId } from "./types";
 import {
   createInitialZipState,
@@ -100,6 +101,7 @@ export function getZipRepository(office: OfficeId): ZipRepository {
     };
     const write = async (state: ZipOfficeState) => {
       await redisCommand(env, ["SET", key, JSON.stringify({ ...state, office })]);
+      await bumpRedisVersion(env, office === "tempe" ? RECORD_VERSION_KEYS.zipTempe : RECORD_VERSION_KEYS.zipMesa);
     };
     const repo = createRepo(office, "redis", read, write, (change) =>
       withRedisLock(env, zipLockKey(office), "Someone else just updated ZipRecruiter. Try that again.", change),
@@ -115,7 +117,10 @@ export function getZipRepository(office: OfficeId): ZipRepository {
   }
   const filePath = zipFilePath(office);
   const read = () => readJsonFile(filePath, createInitialZipState(office), (raw) => normalizeZipState(raw, office));
-  const write = (state: ZipOfficeState) => writeJsonFile(filePath, { ...state, office });
+  const write = async (state: ZipOfficeState) => {
+    await writeJsonFile(filePath, { ...state, office });
+    await bumpFileVersion(filePath);
+  };
   const repo = createRepo(office, "file", read, write, (change) =>
     withFileLock(filePath, "The ZipRecruiter list is busy. Try again.", change),
   );

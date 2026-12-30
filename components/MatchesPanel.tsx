@@ -11,6 +11,7 @@ import { BulkTextDialog } from "./BulkTextDialog";
 import { PersonSelect, SelectAllHeader } from "./PersonSelect";
 import { useOfficeTextingReady } from "./useOfficeTextingReady";
 import { usePersonSelection } from "./usePersonSelection";
+import { useVersionedPoll } from "./useVersionedPoll";
 import "./bulk-text.css";
 import "./iec-interviews.css";
 import {
@@ -102,15 +103,23 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
       setPriors({});
       return;
     }
-    void fetch("/api/iec/candidates", { cache: "no-store" })
+    const phones = (list?.candidates ?? []).map((person) => person.phone);
+    if (phones.length === 0) {
+      setPriors({});
+      return;
+    }
+    void fetch("/api/iec/prior-flags", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ phones }),
+      cache: "no-store",
+    })
       .then((response) => response.json())
-      .then((body: { candidates?: Array<{ phone: string; prior?: PriorSummary | null }> }) => {
-        const next: Record<string, PriorSummary | null> = {};
-        for (const candidate of body.candidates ?? []) next[candidate.phone] = candidate.prior ?? null;
-        setPriors(next);
+      .then((body: { priors?: Record<string, PriorSummary | null> }) => {
+        setPriors(body.priors ?? {});
       })
       .catch(() => setPriors({}));
-  }, [open, office]);
+  }, [open, office, list]);
 
   useEffect(() => {
     if (!open) return;
@@ -119,11 +128,6 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
       return;
     }
     setError("");
-    void load().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "The match list didn't load."));
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-      void load().catch(() => undefined);
-    }, 4000);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -131,11 +135,23 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.clearInterval(timer);
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
   }, [open, load, onClose, office, order.office]);
+
+  useVersionedPoll(
+    async () => {
+      setNow(Date.now());
+      try {
+        await load();
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "The match list didn't load.");
+      }
+    },
+    ["matches", "iec"],
+    open && order.office === office,
+  );
 
   const grouped = useMemo(() => {
     const buckets: Record<MatchBucket, MatchPerson[]> = {

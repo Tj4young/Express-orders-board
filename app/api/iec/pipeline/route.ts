@@ -1,5 +1,5 @@
 import { filterPipeline } from "@/lib/iecPipeline";
-import { priorForPerson } from "@/lib/iecPrior";
+import { priorForPersonFromEntries } from "@/lib/iecPrior";
 import { getPipelineRepository } from "@/lib/iecPipelineStore";
 import { getIecRepository } from "@/lib/iecStore";
 import type { PipelineTab } from "@/lib/iecPipelineTypes";
@@ -13,10 +13,10 @@ export async function GET(request: Request) {
     const tab = (url.searchParams.get("tab") ?? "all") as PipelineTab | "all";
     const query = url.searchParams.get("q") ?? "";
     const state = await getPipelineRepository().read();
-    const history = (await getIecRepository().read()).candidates;
+    const history = (await getIecRepository().readPriorIndex()).entries;
     const people = filterPipeline(state.people, { tab, query }).map((person) => ({
       ...person,
-      prior: priorForPerson(history, person),
+      prior: priorForPersonFromEntries(history, person),
     }));
     const counts = {
       active: filterPipeline(state.people, { tab: "active" }).length,
@@ -34,8 +34,8 @@ export async function POST(request: Request) {
   try {
     requireEditor(request);
     const body = (await readJson(request)) as Record<string, unknown>;
-    const history = (await getIecRepository().read()).candidates;
-    const prior = priorForPerson(history, {
+    const history = (await getIecRepository().readPriorIndex()).entries;
+    const prior = priorForPersonFromEntries(history, {
       phone: typeof body.phone === "string" ? body.phone : "",
       firstName: typeof body.firstName === "string" ? body.firstName : "",
       lastName: typeof body.lastName === "string" ? body.lastName : "",

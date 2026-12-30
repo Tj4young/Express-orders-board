@@ -12,7 +12,7 @@ import { TeamAssistant } from "./TeamAssistant";
 
 const PASSCODE_KEY = "express-orders-passcode";
 const SOUND_KEY = "express-orders-sound";
-const POLL_MS = 2500;
+const POLL_MS = 30_000;
 
 function assertLogoSaved(input: OrderInput, state: BoardState | undefined) {
   if (!input.logo) return;
@@ -263,10 +263,27 @@ function useBoardController(): BoardController {
   }, []);
 
   useEffect(() => {
-    void pull();
-    const timer = window.setInterval(() => void pull(), POLL_MS);
+    let cancelled = false;
+    let lastVersion = "";
+
+    const run = async (force: boolean) => {
+      if (!force && document.hidden) return;
+      try {
+        const response = await fetch("/api/version", { cache: "no-store" });
+        const body = (await response.json().catch(() => ({}))) as { board?: string };
+        const next = String(body.board ?? "0");
+        if (!force && lastVersion && next === lastVersion) return;
+        lastVersion = next;
+        if (!cancelled) await pull();
+      } catch {
+        if (!cancelled && force) await pull();
+      }
+    };
+
+    void run(true);
+    const timer = window.setInterval(() => void run(false), POLL_MS);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void pull();
+      if (document.visibilityState === "visible") void run(false);
     };
     document.addEventListener("visibilitychange", onVisible);
     const onAssistantChange = () => {
@@ -274,6 +291,7 @@ function useBoardController(): BoardController {
     };
     window.addEventListener("express-board-changed", onAssistantChange);
     return () => {
+      cancelled = true;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("express-board-changed", onAssistantChange);

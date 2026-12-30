@@ -13,7 +13,44 @@ export function redisEnv(): { url: string; token: string } | null {
   return { url: url.replace(/\/$/, ""), token };
 }
 
+export const PLAN_LIMIT_CODE = "plan_limit";
+export const PLAN_LIMIT_MESSAGE = "The shared board database has reached its current plan limit.";
+export const RECORD_CACHE_MS = 45_000;
+
+export function isPlanLimitError(status: number, errorText: string): boolean {
+  const text = errorText.toLowerCase();
+  return text.includes("fixed plan limits") || text.includes("plan limit") || (status === 403 && text.includes("limit"));
+}
+
+function redisErrorText(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const payload = JSON.parse(trimmed) as { error?: unknown };
+    if (typeof payload.error === "string" && payload.error.trim()) return payload.error.trim();
+  } catch {
+    /* Use the raw body when Upstash did not return JSON. */
+  }
+  return trimmed.slice(0, 500);
+}
+
+function logRedisFailure(command: string, status: number | null, errorText: string) {
+  console.error("Upstash Redis command failed", {
+    command,
+    status,
+    error: errorText.slice(0, 500),
+  });
+}
+
+function throwRedisFailure(status: number, errorText: string): never {
+  if (isPlanLimitError(status, errorText)) {
+    throw new BoardError(PLAN_LIMIT_MESSAGE, 503, PLAN_LIMIT_CODE);
+  }
+  throw new BoardError("The shared board database didn't respond. Try again in a moment.", 503);
+}
+
 export async function redisCommand(env: { url: string; token: string }, args: (string | number)[]): Promise<unknown> {
+  const command = String(args[0] ?? "");
   let response: Response;
   try {
     response = await fetch(env.url, {
@@ -26,17 +63,76 @@ export async function redisCommand(env: { url: string; token: string }, args: (s
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "network error";
+    logRedisFailure(command, null, message);
     throw new BoardError("The shared board database didn't respond. Try again in a moment.", 503);
   }
+  const raw = await response.text();
   if (!response.ok) {
+    const errorText = redisErrorText(raw);
+    logRedisFailure(command, response.status, errorText);
+    throwRedisFailure(response.status, errorText);
+  }
+  let payload: { result?: unknown; error?: string };
+  try {
+    payload = JSON.parse(raw) as { result?: unknown; error?: string };
+  } catch {
+    logRedisFailure(command, response.status, raw.slice(0, 500));
     throw new BoardError("The shared board database didn't respond. Try again in a moment.", 503);
   }
-  const payload = (await response.json()) as { result?: unknown; error?: string };
   if (payload.error) {
+    logRedisFailure(command, response.status, payload.error);
+    if (isPlanLimitError(response.status, payload.error)) {
+      throw new BoardError(PLAN_LIMIT_MESSAGE, 503, PLAN_LIMIT_CODE);
+    }
     throw new BoardError("The shared board database rejected the update. Try again.", 503);
   }
   return payload.result;
+}
+
+export async function bumpRedisVersion(env: { url: string; token: string }, key: string): Promise<string> {
+  const result = await redisCommand(env, ["INCR", key]);
+  return String(result ?? "1");
+}
+
+export async function readRedisVersion(env: { url: string; token: string }, key: string): Promise<string> {
+  const result = await redisCommand(env, ["GET", key]);
+  if (typeof result === "number") return String(result);
+  if (typeof result === "string" && result) return result;
+  return "0";
+}
+
+export async function readRedisVersions(env: { url: string; token: string }, keys: string[]): Promise<string[]> {
+  if (keys.length === 0) return [];
+  const result = await redisCommand(env, ["MGET", ...keys]);
+  if (!Array.isArray(result)) return keys.map(() => "0");
+  return result.map((value) => {
+    if (typeof value === "number") return String(value);
+    if (typeof value === "string" && value) return value;
+    return "0";
+  });
+}
+
+export async function bumpFileVersion(filePath: string): Promise<void> {
+  const verPath = `${filePath}.ver`;
+  let current = 0;
+  try {
+    current = Number(await readFile(verPath, "utf8")) || 0;
+  } catch {
+    current = 0;
+  }
+  await mkdir(path.dirname(verPath), { recursive: true });
+  await writeFile(verPath, String(current + 1), "utf8");
+}
+
+export async function readFileVersion(filePath: string): Promise<string> {
+  try {
+    const raw = (await readFile(`${filePath}.ver`, "utf8")).trim();
+    return raw || "0";
+  } catch {
+    return "0";
+  }
 }
 
 function delay(ms: number) {

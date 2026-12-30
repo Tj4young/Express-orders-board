@@ -20,11 +20,13 @@ const MAX_CELEBRATIONS = 40;
 
 export class BoardError extends Error {
   status: number;
+  code?: string;
 
-  constructor(message: string, status = 400) {
+  constructor(message: string, status = 400, code?: string) {
     super(message);
     this.name = "BoardError";
     this.status = status;
+    this.code = code;
   }
 }
 

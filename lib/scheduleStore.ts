@@ -4,7 +4,8 @@ import { randomUUID } from "crypto";
 import path from "path";
 
 import { BoardError } from "./board";
-import { readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import { bumpFileVersion, bumpRedisVersion, readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import { RECORD_VERSION_KEYS } from "./versions";
 import {
   bookSlot,
   cancelBooking,
@@ -116,6 +117,7 @@ export function getScheduleRepository(office: OfficeId): ScheduleRepository {
     };
     const write = async (state: OfficeScheduleState) => {
       await redisCommand(env, ["SET", key, JSON.stringify({ ...state, office })]);
+      await bumpRedisVersion(env, office === "tempe" ? RECORD_VERSION_KEYS.scheduleTempe : RECORD_VERSION_KEYS.scheduleMesa);
     };
     const repo = createRepo(office, "redis", read, write, (change) =>
       withRedisLock(env, scheduleLockKey(office), "Someone else just updated phone interviews. Try that again.", change),
@@ -131,7 +133,10 @@ export function getScheduleRepository(office: OfficeId): ScheduleRepository {
   }
   const filePath = scheduleFilePath(office);
   const read = () => readJsonFile(filePath, createInitialScheduleState(office), (raw) => normalizeScheduleState(raw, office));
-  const write = (state: OfficeScheduleState) => writeJsonFile(filePath, { ...state, office });
+  const write = async (state: OfficeScheduleState) => {
+    await writeJsonFile(filePath, { ...state, office });
+    await bumpFileVersion(filePath);
+  };
   const repo = createRepo(office, "file", read, write, (change) =>
     withFileLock(filePath, "The phone interview list is busy. Try again.", change),
   );

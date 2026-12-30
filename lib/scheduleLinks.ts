@@ -8,7 +8,8 @@ import { getClient } from "./clientConfig";
 import { formatUsPhone } from "./iec";
 import { getPipelineRepository } from "./iecPipelineStore";
 import { getIecRepository } from "./iecStore";
-import { readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import { bumpFileVersion, bumpRedisVersion, readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writeJsonFile } from "./kvStore";
+import { RECORD_VERSION_KEYS } from "./versions";
 import { splitPersonName } from "./schedule";
 import type { PhoneBooking, SubmittedBeforeFlag } from "./scheduleTypes";
 import { getScheduleRepository } from "./scheduleStore";
@@ -73,8 +74,8 @@ export async function submittedBeforeForOffice(
   const inPipeline = pipelinePeople.some((person) => person.phone === phone && person.office === office);
   let inInterviews = false;
   if (office === "mesa") {
-    const interviews = (await getIecRepository().read()).candidates;
-    inInterviews = interviews.some((candidate) => candidate.phone === phone && candidate.office === "mesa");
+    const interviews = await getIecRepository().interviewPhones("mesa");
+    inInterviews = interviews.has(phone);
   }
   if (!inPipeline && !inInterviews) return null;
   const parts = [inPipeline ? "pipeline" : "", inInterviews ? "interviews" : ""].filter(Boolean);
@@ -112,10 +113,12 @@ async function writeZipBlob(office: OfficeId, blob: ZipOfficeBlob): Promise<void
   const next = { ...blob, office, updatedAt: new Date().toISOString() };
   if (env) {
     await redisCommand(env, ["SET", zipRedisKey(office), JSON.stringify(next)]);
+    await bumpRedisVersion(env, office === "tempe" ? RECORD_VERSION_KEYS.zipTempe : RECORD_VERSION_KEYS.zipMesa);
     return;
   }
   if (process.env.VERCEL) return;
   await writeJsonFile(zipFilePath(office), next);
+  await bumpFileVersion(zipFilePath(office));
 }
 
 /**

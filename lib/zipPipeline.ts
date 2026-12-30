@@ -17,10 +17,10 @@ export function pipelineOfficeForZip(office: OfficeId): OfficeId {
 
 export async function phonesForOffice(office: OfficeId): Promise<{ pipeline: Set<string>; interviews: Set<string> }> {
   const pipeline = await getOfficePipelineRepository(office).read();
-  const interviews = office === "mesa" ? (await getIecRepository().read()).candidates : [];
+  const interviews = office === "mesa" ? await getIecRepository().interviewPhones(office) : new Set<string>();
   return {
     pipeline: new Set(pipeline.people.filter((person) => person.office === office).map((person) => person.phone)),
-    interviews: new Set(interviews.filter((candidate) => candidate.office === office).map((candidate) => candidate.phone)),
+    interviews,
   };
 }
 
@@ -98,8 +98,8 @@ export async function moveZipApplicantToPipeline(office: OfficeId, id: string): 
     { source: "ziprecruiter", doNotAutoText: true },
   );
 
-  const interviews = pipelineOffice === "mesa" ? (await getIecRepository().read()).candidates : [];
-  const inInterview = interviews.some((candidate) => candidate.phone === applicant.phone && candidate.office === pipelineOffice);
+  const interviews = pipelineOffice === "mesa" ? await getIecRepository().interviewPhones("mesa") : new Set<string>();
+  const inInterview = interviews.has(applicant.phone);
   return getZipRepository(office).setStatus(id, inInterview ? "moved_to_interview" : "moved_to_pipeline", {
     pipelinePersonId: saved.person.id,
   });
