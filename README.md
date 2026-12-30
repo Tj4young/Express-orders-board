@@ -43,6 +43,10 @@ Add these for **Production**:
 | `TEAM_PASSCODE` | A short passcode the desks will share. Not a password you use anywhere else. Example shape: `tempe-mesa-42`. |
 | `UPSTASH_REDIS_REST_URL` | From Upstash. Skip if the Vercel Upstash button already added it. |
 | `UPSTASH_REDIS_REST_TOKEN` | From Upstash. Skip if the integration already added it. |
+| `XAI_API_KEY` | For the Team assistant. From the xAI console. Leave blank until you have a key. |
+| `ASSISTANT_PROVIDER` | Optional. `xai` (default) or `openai`. |
+| `ASSISTANT_MODEL` | Optional. Defaults to `grok-4.7` for xAI, or `gpt-4.1` for OpenAI. |
+| `OPENAI_API_KEY` | Only if `ASSISTANT_PROVIDER=openai`. |
 
 `TEAM_PASSCODE` is only for adding and changing orders. The Battle TV does not need it.
 
@@ -85,6 +89,7 @@ On the TV, open the Battle page, tap the browser’s full-screen control, and le
 12. **Recruiters** lets you rename someone or move them to the other office. You cannot remove a recruiter who still has orders or placements. Moving someone does not rewrite heads they already placed.
 13. **Sound off** is the default so a TV stays quiet. Tap **Sound on** on a laptop if you want a short chime with the confetti. Each browser remembers that choice. The browser may ignore sound until the page has been clicked.
 14. **Add example order** puts one clearly labeled sample on the board (`EXAMPLE — Demo Client`). It is optional, there can be only one, and it is not a real job. Delete it when you are done looking.
+15. **Team assistant** is the blue chat button at the bottom right, on every page except the Battle TV in full screen. Ask about open orders, fills, wins, or lost jobs. Suggested prompts are in the drawer. A change such as adding an order or recording a fill shows a confirmation card first. Tap **Confirm** only after the desk is unlocked with the team passcode. The assistant cannot delete orders, send texts, or change the site. If the chat says it is not configured yet, add `XAI_API_KEY` in Vercel and redeploy.
 
 Changes show up for everyone within a few seconds. You do not need to refresh.
 
