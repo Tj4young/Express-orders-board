@@ -78,6 +78,9 @@ const HEADER_ALIASES: Record<string, string[]> = {
   source_tab: ["source_tab", "tab", "sheet"],
   source_row: ["source_row", "row"],
   date_spoken_to: ["date_spoken_to", "spoken_to", "date", "contact_date"],
+  confirmed: ["confirmed", "confirmed_y_n", "confirmation"],
+  reminder_sent: ["reminder_sent", "reminder_texts_sent", "reminder", "reminders_sent"],
+  onboarding: ["onboarding", "ob", "onboarding_status"],
 };
 
 export function mapCsvRecord(record: Record<string, string>): Record<string, string> {
@@ -88,9 +91,12 @@ export function mapCsvRecord(record: Record<string, string>): Record<string, str
   const mapped: Record<string, string> = {};
   for (const [canonical, aliases] of Object.entries(HEADER_ALIASES)) {
     for (const alias of aliases) {
-      if (normalized[alias]) {
+      if (normalized[alias] != null && normalized[alias] !== "") {
         mapped[canonical] = normalized[alias];
         break;
+      }
+      if (normalized[alias] === "" && mapped[canonical] == null) {
+        mapped[canonical] = "";
       }
     }
   }

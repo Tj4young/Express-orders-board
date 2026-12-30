@@ -255,6 +255,7 @@ function parseIecDate(value: unknown, required: boolean, skipDayCheck = false): 
 export type CandidateParseOptions = {
   skipInterviewDayCheck?: boolean;
   allowBlankLastName?: boolean;
+  allowBlankPosition?: boolean;
 };
 
 function pairInterview(
@@ -294,7 +295,10 @@ export function parseCandidateInput(
     typeof raw.positionType === "string" && POSITION_TYPES.includes(raw.positionType as IecPositionType)
       ? (raw.positionType as IecPositionType)
       : inferPositionType(rawPosition);
-  const position = positionType === "other" ? text(raw.position, "Position", 80, true) : positionLabel(positionType, rawPosition);
+  const position =
+    positionType === "other"
+      ? text(raw.position, "Position", 80, options.allowBlankPosition !== true)
+      : positionLabel(positionType, rawPosition);
   const payRate = text(raw.payRate, "Pay", 80, false) || IEC_DEFAULT_PAY[positionType];
   const dressCode = text(raw.dressCode, "Dress code", 80, false) || IEC_DEFAULT_DRESS_CODE;
   const expressContact = text(raw.expressContact, "Express contact", 80, false) || recruiter.name;
@@ -390,6 +394,7 @@ export function parseCandidatePatch(body: unknown, recruiters: Recruiter[], curr
   };
   const input = parseCandidateInput(merged, recruiters, {
     skipInterviewDayCheck: current.source === "import" || current.doNotAutoText,
+    allowBlankPosition: current.source === "import" || !current.position,
   });
   const patch: IecCandidatePatch = { ...input };
   if (raw.confirmationStatus !== undefined) {
@@ -494,6 +499,7 @@ export function createCandidate(
     doNotText: false,
     priorSubmitAcknowledgedAt: null,
     priorSubmitSummary: "",
+    onboarding: "",
   };
   return {
     candidate,
@@ -773,6 +779,7 @@ export function normalizeIecState(raw: unknown): IecPipelineState {
           doNotText: row.doNotText === true,
           priorSubmitAcknowledgedAt: typeof row.priorSubmitAcknowledgedAt === "string" ? row.priorSubmitAcknowledgedAt : null,
           priorSubmitSummary: typeof row.priorSubmitSummary === "string" ? row.priorSubmitSummary : "",
+          onboarding: typeof row.onboarding === "string" ? row.onboarding : "",
         } satisfies IecCandidate,
       ];
     }),

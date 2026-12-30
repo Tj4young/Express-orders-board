@@ -117,6 +117,48 @@ test("import rejects rows missing a first name or valid phone in dryRun and real
   assert.equal((await getIecRepository().read()).candidates.length, 0);
 });
 
+test("candidate import keeps one record per phone plus interview date and time", async () => {
+  resetAll();
+  const csv = readFileSync(path.join(process.cwd(), "fixtures", "sample-candidates-repeat.csv"), "utf8");
+  const imported = await IMPORT(
+    new Request("http://local/api/iec/import", {
+      method: "POST",
+      headers: { ...passcode, "content-type": "application/json" },
+      body: JSON.stringify({ kind: "candidates", dryRun: false, csv }),
+    }),
+  );
+  const body = (await imported.json()) as { added: number; error?: string };
+  assert.equal(imported.status, 200, body.error);
+  assert.equal(body.added, 3);
+  const state = await getIecRepository().read();
+  const riley = state.candidates.filter((candidate) => candidate.phone === "+14805550144");
+  assert.equal(riley.length, 2);
+  assert.equal(riley.every((candidate) => candidate.doNotAutoText && candidate.source === "import"), true);
+  const first = riley.find((candidate) => candidate.iecInterviewDate === "2026-10-01");
+  const second = riley.find((candidate) => candidate.iecInterviewDate === "2026-12-31");
+  assert.equal(first?.confirmationStatus, "declined");
+  assert.equal(first?.messages.reminder.status, "sent");
+  assert.equal(first?.onboarding, "OB");
+  assert.equal(first?.recruiterId, "rec_alex");
+  assert.equal(first?.position, "Admissions");
+  assert.equal(second?.messages.reminder.status, "skipped");
+  assert.equal(second?.messages.reminder.status === "queued", false);
+  assert.equal(second?.onboarding, "TEMPE");
+  assert.equal(second?.position, "");
+  assert.equal(second?.recruiterId, "rec_tim");
+  assert.equal(second?.outcome, "no_show");
+
+  const again = await IMPORT(
+    new Request("http://local/api/iec/import", {
+      method: "POST",
+      headers: { ...passcode, "content-type": "application/json" },
+      body: JSON.stringify({ kind: "candidates", dryRun: false, csv }),
+    }),
+  );
+  assert.equal(again.status, 200);
+  assert.equal((await getIecRepository().read()).candidates.length, 3);
+});
+
 test("import never sends texts and marks imported candidates doNotAutoText", async () => {
   resetAll();
   let sends = 0;

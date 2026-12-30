@@ -100,7 +100,7 @@ The **IEC** page tracks International Education Corporation candidates for Mesa.
 
 Texting stays off until `IEC_TEXTING_ENABLED=true`. Also set `WHIPPY_API_KEY`, `WHIPPY_CHANNEL_ID`, and `CRON_SECRET`. Optional `IEC_TEST_PHONE` redirects every send to that number. Register the Whippy webhook at `/api/iec/whippy-webhook` (signature, or `?secret=` matching `WHIPPY_WEBHOOK_SECRET`). Vercel Cron calls `/api/iec/cron` at 6:30 AM, 8:00 AM, and 9:00 AM Arizona time. Pipeline bulk texts use the same Mesa Whippy account, honor quiet hours, skip STOP and anyone texted in the last 24 hours, and wait for Confirm plus the team passcode.
 
-`POST /api/iec/import` loads historical candidates or pipeline rows from JSON or CSV. Auth is the team passcode or `Authorization: Bearer` with `IMPORT_TOKEN`. Import writes storage only and never sends a text. Imported candidates get `source: "import"` and `doNotAutoText: true`. Staff can still tap Send now.
+`POST /api/iec/import` loads historical candidates or pipeline rows from JSON or CSV. Auth is the team passcode or `Authorization: Bearer` with `IMPORT_TOKEN`. Import writes storage only and never sends a text. Candidate rows upsert by phone plus interview date and time, so repeat IEC submissions stay separate records. Imported candidates get `source: "import"` and `doNotAutoText: true`. Staff can still tap Send now.
 
 ## How the scoreboard works
 

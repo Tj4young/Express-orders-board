@@ -97,24 +97,76 @@ export function parseSpreadsheetBuffer(buffer: Buffer, filename: string): Record
   return csvRowsToObjects(buffer.toString("utf8")).map(mapCsvRecord);
 }
 
+function recruiterInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .toLowerCase();
+}
+
 function recruiterFor(name: string, recruiters: Recruiter[]): Recruiter {
   const needle = name.trim().toLowerCase();
   const office = getClient("iec").office;
   if (needle) {
-    const match = recruiters.find((person) => person.name.toLowerCase() === needle || person.id === name.trim());
-    if (match) return match;
+    const exact = recruiters.find((person) => person.name.toLowerCase() === needle || person.id === name.trim());
+    if (exact) return exact;
+    const byInitials = recruiters.filter(
+      (person) => recruiterInitials(person.name) === needle || person.name.toLowerCase().startsWith(needle),
+    );
+    const mesa = byInitials.find((person) => person.office === office);
+    if (mesa) return mesa;
+    if (byInitials[0]) return byInitials[0];
   }
   return recruiters.find((person) => person.office === office) ?? recruiters[0];
 }
 
+export function normalizeImportTime(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(trimmed)) return trimmed;
+  const match = /^(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?$/i.exec(trimmed);
+  if (!match) return trimmed;
+  let hours = Number(match[1]);
+  const minutes = match[2] ?? "00";
+  const suffix = match[3]?.toLowerCase();
+  if (suffix === "pm" && hours < 12) hours += 12;
+  if (suffix === "am" && hours === 12) hours = 0;
+  return `${String(hours).padStart(2, "0")}:${minutes}`;
+}
+
+function yn(value: string | undefined): "Y" | "N" | "" {
+  const normalized = (value ?? "").trim().toUpperCase();
+  if (normalized === "Y" || normalized === "YES") return "Y";
+  if (normalized === "N" || normalized === "NO") return "N";
+  return "";
+}
+
+function submissionKey(phone: string, date: string | null, time: string | null): string {
+  return `${phone}|${date ?? ""}|${time ?? ""}`;
+}
+
+function importedMessages(now: string, reminderSent: boolean): IecCandidate["messages"] {
+  const messages = skippedMessages(now);
+  if (reminderSent) {
+    messages.reminder = { status: "sent", at: now, whippyMessageId: null, needsResend: false, error: null };
+    messages.reminderMorning = { status: "sent", at: now, whippyMessageId: null, needsResend: false, error: null };
+  }
+  return messages;
+}
+
 function candidateFromRow(row: Record<string, string>, recruiters: Recruiter[]) {
   const recruiter = recruiterFor(row.recruiter ?? "", recruiters);
-  const position = row.position ?? "";
-  const positionType = inferPositionType(position);
+  const position = (row.position ?? "").trim();
+  const positionType = position ? inferPositionType(position) : "other";
   const interviewDate = row.interview_date || null;
-  const interviewTime = row.interview_time || (interviewDate ? "10:00" : null);
+  const interviewTime = normalizeImportTime(row.interview_time ?? "") || (interviewDate ? "10:00" : null);
   const startDate = row.hire_or_start_date || "";
   const mapped = mapStageString(row.stage ?? "");
+  const confirmed = yn(row.confirmed);
+  if (confirmed === "Y") mapped.confirmation = "confirmed";
+  if (confirmed === "N") mapped.confirmation = "declined";
   const input = parseCandidateInput(
     {
       firstName: row.first_name,
@@ -122,8 +174,8 @@ function candidateFromRow(row: Record<string, string>, recruiters: Recruiter[]) 
       phone: row.phone,
       email: row.email ?? "",
       office: getClient("iec").office,
-      positionType,
-      position: positionType === "other" ? position || "Other" : positionLabel(positionType, position),
+      positionType: position ? positionType : "other",
+      position: position ? (positionType === "other" ? position : positionLabel(positionType, position)) : "",
       recruiterId: recruiter.id,
       iecInterviewDate: interviewDate,
       iecInterviewTime: interviewTime,
@@ -132,9 +184,15 @@ function candidateFromRow(row: Record<string, string>, recruiters: Recruiter[]) 
         .join(" · "),
     },
     recruiters,
-    { skipInterviewDayCheck: true, allowBlankLastName: true },
+    { skipInterviewDayCheck: true, allowBlankLastName: true, allowBlankPosition: true },
   );
-  return { input, mapped, startDate };
+  return {
+    input,
+    mapped,
+    startDate,
+    onboarding: (row.onboarding ?? "").trim(),
+    reminderSent: yn(row.reminder_sent) === "Y",
+  };
 }
 
 export function importCandidates(
@@ -156,8 +214,12 @@ export function importCandidates(
       if (!String(row.first_name ?? "").trim()) throw new BoardError("Enter a first name.");
       if (!row.phone) throw new BoardError("Enter a mobile phone number.");
       const phone = normalizeUsPhone(row.phone);
-      const existing = next.candidates.find((candidate) => candidate.phone === phone);
       const built = candidateFromRow(row, recruiters);
+      const existing = next.candidates.find(
+        (candidate) =>
+          submissionKey(candidate.phone, candidate.iecInterviewDate, candidate.iecInterviewTime) ===
+          submissionKey(phone, built.input.iecInterviewDate, built.input.iecInterviewTime),
+      );
       preview.push({
         firstName: built.input.firstName,
         lastName: built.input.lastName,
@@ -178,7 +240,8 @@ export function importCandidates(
           outcome: built.mapped.outcome,
           source: "import",
           doNotAutoText: true,
-          messages: skippedMessages(now),
+          onboarding: built.onboarding,
+          messages: importedMessages(now, built.reminderSent),
           hireDetails:
             built.mapped.outcome === "hired"
               ? {
@@ -215,7 +278,8 @@ export function importCandidates(
         outcome: built.mapped.outcome,
         source: "import",
         doNotAutoText: true,
-        messages: skippedMessages(clock.now.toISOString()),
+        onboarding: built.onboarding,
+        messages: importedMessages(clock.now.toISOString(), built.reminderSent),
         hireDetails:
           built.mapped.outcome === "hired"
             ? {

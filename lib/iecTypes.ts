@@ -97,6 +97,8 @@ export type IecCandidate = {
   doNotText: boolean;
   priorSubmitAcknowledgedAt: string | null;
   priorSubmitSummary: string;
+  /** Free-text onboarding marker from historical import, for example OB / TEMPE / LVM. */
+  onboarding: string;
 };
 
 export type IecInfo = {
