@@ -2,9 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { formatTextedBadge } from "@/lib/bulkText";
 import { formatUsPhone } from "@/lib/iec";
 import type { PriorSummary } from "@/lib/iecPrior";
 import { IecPriorBadge } from "./IecPriorFlag";
+import { BulkTextBar } from "./BulkTextBar";
+import { BulkTextDialog } from "./BulkTextDialog";
+import { PersonSelect, SelectAllHeader } from "./PersonSelect";
+import { useOfficeTextingReady } from "./useOfficeTextingReady";
+import { usePersonSelection } from "./usePersonSelection";
+import "./bulk-text.css";
 import "./iec-interviews.css";
 import {
   MATCH_BUCKET_LABELS,
@@ -63,6 +70,7 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
   const [priors, setPriors] = useState<Record<string, PriorSummary | null>>({});
   const [confirm, setConfirm] = useState<{ phones: string[]; resend: boolean; title: string } | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [composeOpen, setComposeOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (order.office !== office) throw new Error("That match list belongs to the other office.");
@@ -140,6 +148,11 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
     return buckets;
   }, [list]);
 
+  const rows = grouped[tab];
+  const visibleIds = useMemo(() => rows.map((person) => person.phone), [rows]);
+  const selection = usePersonSelection(visibleIds);
+  const textingReady = useOfficeTextingReady(office, open);
+
   const preview = draft.replaceAll("{Hi first|Hi there}", "Hi there");
   const length = matchSegmentLength(preview);
   const tooLong = length == null || length > MATCH_SMS_LIMIT;
@@ -201,7 +214,6 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
 
   if (!open || order.office !== office) return null;
 
-  const rows = grouped[tab];
   const noReplyPhones = grouped.no_reply.filter((person) => !person.textedAt).map((person) => person.phone);
 
   return (
@@ -271,6 +283,14 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
 
         {error && <p className="form-error">{error}</p>}
 
+        {rows.length > 0 && (
+          <SelectAllHeader
+            visibleIds={visibleIds}
+            selectedIds={selection.selectedIds}
+            onToggle={selection.toggleVisible}
+          />
+        )}
+
         <ul className="matches-list">
           {rows.length === 0 ? (
             <li className="matches-empty">Nobody in {MATCH_BUCKET_LABELS[tab].toLowerCase()}.</li>
@@ -278,14 +298,27 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
             rows.map((person) => {
               const name = `${person.firstName} ${person.lastName}`.trim() || "Candidate";
               const recently = person.recentlyTexted || Boolean(person.textedAt);
+              const textedAt = person.lastTextedAt || person.textedAt;
               return (
                 <li key={person.phone} className="match-row" data-testid="match-row">
                   <div className="match-row-top">
+                    <PersonSelect
+                      id={person.phone}
+                      name={name}
+                      checked={selection.selectedIds.has(person.phone)}
+                      onChange={(checked) => selection.toggle(person.phone, checked)}
+                    />
                     <span className="match-rank">#{person.rank}</span>
                     <strong>{name}</strong>
                     {office === "mesa" && <IecPriorBadge prior={priors[person.phone]} />}
                     {person.tier && <span className="pill pill-tier">{person.tier}</span>}
-                    {person.textedAt ? <span className="pill pill-texted">Texted</span> : <span className="pill">Not texted</span>}
+                    {textedAt ? (
+                      <span className="pill pill-texted" data-testid="texted-badge">
+                        {formatTextedBadge(textedAt)}
+                      </span>
+                    ) : (
+                      <span className="pill">Not texted</span>
+                    )}
                   </div>
                   <button className="match-phone" type="button" onClick={() => void copyPhone(person.phone)}>
                     {copied === person.phone ? "Copied" : formatUsPhone(person.phone)}
@@ -337,7 +370,28 @@ export function MatchesPanel({ order, office, open, onClose }: Props) {
             })
           )}
         </ul>
+        <BulkTextBar
+          count={selection.selectedVisible.length}
+          ready={textingReady}
+          onText={() => setComposeOpen(true)}
+          onClear={selection.clear}
+        />
       </aside>
+      {composeOpen && (
+        <BulkTextDialog
+          office={office}
+          list="matches"
+          ids={selection.selectedVisible}
+          orderId={order.id}
+          position={order.position}
+          unlocked
+          onNeedUnlock={() => undefined}
+          onClose={() => setComposeOpen(false)}
+          onSent={() => {
+            void load();
+          }}
+        />
+      )}
 
       {confirm && (
         <div className="backdrop matches-confirm-backdrop" onMouseDown={() => setConfirm(null)}>

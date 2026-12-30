@@ -152,6 +152,10 @@ export function upsertInquiry(
     notes: [],
     status: "open",
     bookingId: null,
+    lastTextedAt: null,
+    lastOutboundText: null,
+    lastTextedBy: null,
+    doNotText: false,
     createdAt: now,
     updatedAt: now,
   };
@@ -217,6 +221,29 @@ export function setInquiryStatus(
   };
 }
 
+export function recordInquiryText(
+  state: OfficeInquiryState,
+  id: string,
+  entry: { body: string; senderName: string },
+  clock: Clock,
+): { state: OfficeInquiryState; inquiry: SchedulerInquiry } {
+  const current = findInquiry(state, id);
+  const inquiry: SchedulerInquiry = {
+    ...current,
+    lastTextedAt: clock.now.toISOString(),
+    lastOutboundText: entry.body,
+    lastTextedBy: entry.senderName,
+    updatedAt: clock.now.toISOString(),
+  };
+  return {
+    inquiry,
+    state: stamp(
+      { ...state, inquiries: state.inquiries.map((item) => (item.id === id ? inquiry : item)) },
+      clock,
+    ),
+  };
+}
+
 export function openInquiries(state: OfficeInquiryState): SchedulerInquiry[] {
   return state.inquiries
     .filter((inquiry) => inquiry.status === "open")
@@ -259,6 +286,10 @@ export function normalizeInquiryState(raw: unknown, office: OfficeId): OfficeInq
           notes: Array.isArray(row.notes) ? row.notes : [],
           status: INQUIRY_STATUSES.includes(row.status as InquiryStatus) ? (row.status as InquiryStatus) : "open",
           bookingId: typeof row.bookingId === "string" ? row.bookingId : null,
+          lastTextedAt: typeof row.lastTextedAt === "string" ? row.lastTextedAt : null,
+          lastOutboundText: typeof row.lastOutboundText === "string" ? row.lastOutboundText : null,
+          lastTextedBy: typeof row.lastTextedBy === "string" ? row.lastTextedBy : null,
+          doNotText: row.doNotText === true,
           createdAt: typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString(),
           updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : new Date().toISOString(),
         } satisfies SchedulerInquiry,

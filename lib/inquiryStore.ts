@@ -11,6 +11,7 @@ import {
   inquiryRedisKey,
   normalizeInquiryState,
   parseInquiryInput,
+  recordInquiryText,
   setInquiryStatus,
   upsertInquiry,
 } from "./inquiries";
@@ -30,6 +31,7 @@ export type InquiryRepository = {
   upsert(body: unknown): Promise<{ inquiry: SchedulerInquiry; created: boolean }>;
   addNote(id: string, note: { author: string; text: string }): Promise<SchedulerInquiry>;
   setStatus(id: string, status: InquiryStatus, extras?: { bookingId?: string | null }): Promise<SchedulerInquiry>;
+  recordText(id: string, entry: { body: string; senderName: string }): Promise<SchedulerInquiry>;
 };
 
 function inquiryFilePath(office: OfficeId): string {
@@ -72,6 +74,11 @@ function createRepo(
     setStatus: (id, status, extras) =>
       mutate((state, now) => {
         const result = setInquiryStatus(state, id, status, now, extras);
+        return { state: result.state, value: result.inquiry };
+      }),
+    recordText: (id, entry) =>
+      mutate((state, now) => {
+        const result = recordInquiryText(state, id, entry, now);
         return { state: result.state, value: result.inquiry };
       }),
   };

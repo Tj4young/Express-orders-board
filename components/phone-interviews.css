@@ -71,9 +71,9 @@
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
 }
-.phone-card header strong { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.phone-card header strong { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1 1 auto; }
 .phone-meta { margin: 0; color: var(--slate); font-weight: 650; }
 .phone-call-row {
   display: flex;

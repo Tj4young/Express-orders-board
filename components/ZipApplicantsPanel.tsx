@@ -2,16 +2,25 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { formatTextedBadge } from "@/lib/bulkText";
 import { formatUsPhone } from "@/lib/iec";
 import { OFFICES } from "@/lib/offices";
 import { formatPrettyDate, formatPrettyDateTime } from "@/lib/time";
 import type { OfficeId } from "@/lib/types";
+import { canSendZipApplicantToIec, zipInquiriesHref } from "@/lib/zipApplicants";
 import { ZIP_STATUS_LABELS, type ZipApplicantView } from "@/lib/zipTypes";
 
 import { useBoard } from "./BoardProvider";
+import { BulkTextBar } from "./BulkTextBar";
+import { BulkTextDialog } from "./BulkTextDialog";
+import { PersonSelect, SelectAllHeader } from "./PersonSelect";
+import { useOfficeTextingReady } from "./useOfficeTextingReady";
+import { usePersonSelection } from "./usePersonSelection";
+import "./bulk-text.css";
 import "./zip-applicants.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
+const AUTHOR_KEY = "express-scheduler-note-author";
 
 async function zipFetch(path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
@@ -52,6 +61,10 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
   const [error, setError] = useState("");
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
+  const [composeOpen, setComposeOpen] = useState(false);
+  const visibleIds = useMemo(() => applicants.map((applicant) => applicant.id), [applicants]);
+  const selection = usePersonSelection(visibleIds);
+  const textingReady = useOfficeTextingReady(office, unlocked);
 
   const pull = useCallback(async () => {
     if (!unlocked) {
@@ -94,12 +107,14 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
     }
   }
 
-  async function act(id: string, action: "move_to_pipeline" | "not_a_fit") {
+  async function act(id: string, action: "move_to_inquiries" | "send_to_iec" | "not_a_fit") {
     setPendingId(id);
     try {
+      const movedBy =
+        typeof window === "undefined" ? "" : (window.localStorage.getItem(AUTHOR_KEY) ?? "").trim();
       await zipFetch(`/api/zip/applicants/${id}`, {
         method: "POST",
-        body: JSON.stringify({ office, action }),
+        body: JSON.stringify({ office, action, ...(movedBy ? { movedBy } : {}) }),
       });
       await pull();
     } catch (reason) {
@@ -156,18 +171,36 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
       <p className="zip-count">
         {applicants.length} shown · {total} on this office · newest first
       </p>
+      {applicants.length > 0 && (
+        <SelectAllHeader
+          visibleIds={visibleIds}
+          selectedIds={selection.selectedIds}
+          onToggle={selection.toggleVisible}
+        />
+      )}
       {error && <p className="form-error">{error}</p>}
       {applicants.length === 0 ? (
         <div className="empty">
           <h2>{emptyCopy}</h2>
-          <p>Imported applicants stay on {OFFICES[office].short} only. This list never texts anyone.</p>
+          <p>Imported applicants stay on {OFFICES[office].short} only. Select people to text them from this desk.</p>
         </div>
       ) : (
         applicants.map((applicant) => (
           <article key={applicant.id} className="zip-card" data-testid="zip-card">
             <header>
+              <PersonSelect
+                id={applicant.id}
+                name={applicant.name}
+                checked={selection.selectedIds.has(applicant.id)}
+                onChange={(checked) => selection.toggle(applicant.id, checked)}
+              />
               <strong>
                 {applicant.name}
+                {applicant.lastTextedAt && (
+                  <span className="bulk-texted" data-testid="texted-badge">
+                    {formatTextedBadge(applicant.lastTextedAt)}
+                  </span>
+                )}
                 {applicant.submittedBefore && (
                   <span className="zip-flag" data-testid="zip-submitted-before">
                     {applicant.submittedBefore.message}
@@ -211,19 +244,41 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
             <p className="zip-meta">
               Applied {formatPrettyDate(applicant.appliedAt.slice(0, 10))} · Pulled {formatPrettyDateTime(applicant.pulledAt)}
             </p>
+            {applicant.status === "moved_to_inquiries" && (
+              <p className="zip-meta">
+                <a
+                  className="zip-profile"
+                  href={zipInquiriesHref(office)}
+                  data-testid="zip-inquiries-link"
+                >
+                  Open Interviews · Inquiries
+                </a>
+              </p>
+            )}
             {applicant.status === "new" && (
               <div className="zip-actions">
                 <button
                   className="btn btn-primary"
                   type="button"
-                  data-testid="zip-move-pipeline"
+                  data-testid="zip-move-inquiries"
                   disabled={pendingId === applicant.id}
-                  onClick={() => void act(applicant.id, "move_to_pipeline")}
+                  onClick={() => void act(applicant.id, "move_to_inquiries")}
                 >
-                  Move to pipeline
+                  Move to Inquiries
                 </button>
+                {canSendZipApplicantToIec(office, applicant.jobTitle) && (
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    data-testid="zip-send-iec"
+                    disabled={pendingId === applicant.id}
+                    onClick={() => void act(applicant.id, "send_to_iec")}
+                  >
+                    Send to IEC
+                  </button>
+                )}
                 <button
-                  className="btn btn-ghost"
+                  className="zip-not-fit"
                   type="button"
                   data-testid="zip-not-a-fit"
                   disabled={pendingId === applicant.id}
@@ -235,6 +290,25 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
             )}
           </article>
         ))
+      )}
+      <BulkTextBar
+        count={selection.selectedVisible.length}
+        ready={textingReady}
+        onText={() => setComposeOpen(true)}
+        onClear={selection.clear}
+      />
+      {composeOpen && (
+        <BulkTextDialog
+          office={office}
+          list="zip"
+          ids={selection.selectedVisible}
+          unlocked={unlocked}
+          onNeedUnlock={openUnlock}
+          onClose={() => setComposeOpen(false)}
+          onSent={() => {
+            void pull();
+          }}
+        />
       )}
     </section>
   );

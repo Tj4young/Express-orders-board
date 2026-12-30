@@ -43,6 +43,7 @@ export type MatchPerson = MatchCandidateInput & {
   lastReplyText: string | null;
   lastReplyAt: string | null;
   lastOutboundText: string | null;
+  lastTextedBy: string | null;
 };
 
 export type OrderMatchList = {
@@ -284,6 +285,7 @@ export function emptyMatchPerson(input: MatchCandidateInput): MatchPerson {
     lastReplyText: null,
     lastReplyAt: null,
     lastOutboundText: null,
+    lastTextedBy: null,
   };
 }
 
@@ -304,6 +306,7 @@ export function replaceOrderList(
       lastReplyText: prior.lastReplyText,
       lastReplyAt: prior.lastReplyAt,
       lastOutboundText: prior.lastOutboundText,
+      lastTextedBy: prior.lastTextedBy ?? null,
     };
   });
   const list: OrderMatchList = {
@@ -458,6 +461,7 @@ export function recordMatchSend(
   phone: string,
   body: string,
   now: Date,
+  senderName = "",
 ): MatchesState {
   const list = state.lists[orderId];
   if (!list) throw new BoardError("That order has no match list.", 404);
@@ -474,6 +478,7 @@ export function recordMatchSend(
       lastOutboundText: body,
       recentlyTexted: true,
       lastTextedAt: at,
+      lastTextedBy: senderName.trim() || row.lastTextedBy,
       bucket,
     };
   });
@@ -549,6 +554,7 @@ function asPerson(value: unknown): MatchPerson | null {
       lastReplyText: typeof row.lastReplyText === "string" ? row.lastReplyText : null,
       lastReplyAt: typeof row.lastReplyAt === "string" ? row.lastReplyAt : null,
       lastOutboundText: typeof row.lastOutboundText === "string" ? row.lastOutboundText : null,
+      lastTextedBy: typeof row.lastTextedBy === "string" ? row.lastTextedBy : null,
     };
   } catch {
     return null;
