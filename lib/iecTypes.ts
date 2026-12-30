@@ -14,7 +14,7 @@ export type IecMessageKey =
   | "startReminder"
   | "startDayReminder";
 
-export type IecMessageSendStatus = "not_sent" | "sent" | "failed";
+export type IecMessageSendStatus = "not_sent" | "queued" | "sent" | "failed";
 
 export type IecStage =
   | "express_scheduled"
@@ -30,6 +30,9 @@ export type IecStage =
 export type IecMessageStatus = {
   status: IecMessageSendStatus;
   at: string | null;
+  whippyMessageId: string | null;
+  needsResend: boolean;
+  error: string | null;
 };
 
 export type IecHireDetails = {
@@ -75,8 +78,36 @@ export type IecCandidate = {
   outcome: IecOutcome;
   hireDetails: IecHireDetails | null;
   messages: Record<IecMessageKey, IecMessageStatus>;
+  lastReplyText: string;
+  lastReplyAt: string | null;
+  startConfirmed: boolean;
+  hiredAt: string | null;
   activity: IecActivity[];
   createdAt: string;
+  updatedAt: string;
+};
+
+export type IecInfo = {
+  company: string;
+  companyNote: string;
+  interviewAddress: string;
+  interviewDays: string;
+  typicalTimes: string;
+  interviewContacts: string;
+  dressCode: string;
+  candidatePrep: string;
+  expressPrep: string;
+  payNotes: string;
+  schedule: string;
+  arriveBy: string;
+  startContacts: string;
+  admissionsNote: string;
+  timekeeping: string;
+  attendance: string;
+  expressMesaAddress: string;
+  expressMesaNote: string;
+  expressMesaEmail: string;
+  startAddress: string;
   updatedAt: string;
 };
 

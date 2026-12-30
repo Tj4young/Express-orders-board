@@ -18,13 +18,16 @@ import {
   matchesSearch,
   upcomingIecInterviewDays,
 } from "@/lib/iec";
+import { DEFAULT_IEC_INFO } from "@/lib/iecInfo";
 import { positionLabel } from "@/lib/iecOffices";
 import { IEC_MESSAGE_KEYS, IEC_MESSAGE_LABELS, previewIecMessages } from "@/lib/iecTemplates";
+import { addDays, startOfPhoenixWeek } from "@/lib/time";
 import type {
   IecCandidate,
   IecCandidateInput,
   IecConfirmationStatus,
   IecHireDetails,
+  IecInfo,
   IecMessageKey,
   IecMessageSendStatus,
   IecOutcome,
@@ -36,6 +39,7 @@ import { formatPhoenixISODate, formatPrettyDateTime } from "@/lib/time";
 import type { OfficeId, Recruiter } from "@/lib/types";
 
 import { useBoard } from "./BoardProvider";
+import { IecInfoPanel } from "./IecInfoPanel";
 import { SiteHeader } from "./SiteHeader";
 
 const PASSCODE_KEY = "express-orders-passcode";
@@ -57,6 +61,10 @@ async function iecFetch(path: string, init?: RequestInit) {
     error?: string;
     candidates?: IecCandidate[];
     candidate?: IecCandidate;
+    info?: IecInfo;
+    mode?: "off" | "test" | "live";
+    testPhone?: string;
+    channels?: { id: string; name: string; phone: string }[];
   };
   if (!response.ok) {
     const error = new Error(body.error || "That didn't save. Try again.") as Error & { status?: number };
@@ -122,12 +130,28 @@ export function IecView() {
   const [office, setOffice] = useState<OfficeId | "all">("all");
   const [stage, setStage] = useState<IecStage | "all">("all");
   const [panel, setPanel] = useState<Panel>(null);
+  const [tab, setTab] = useState<"tracker" | "info">("tracker");
+  const [info, setInfo] = useState<IecInfo>(DEFAULT_IEC_INFO);
+  const [texting, setTexting] = useState<{ mode: "off" | "test" | "live"; testPhone: string; channelConfigured: boolean }>({
+    mode: "off",
+    testPhone: "",
+    channelConfigured: false,
+  });
+  const [channels, setChannels] = useState<{ id: string; name: string; phone: string }[]>([]);
   const today = formatPhoenixISODate(new Date());
 
   const pull = useCallback(async () => {
     try {
       const body = await iecFetch("/api/iec/candidates");
       setCandidates(body.candidates ?? []);
+      const infoBody = await iecFetch("/api/iec/info");
+      if (infoBody.info) setInfo(infoBody.info);
+      const status = await iecFetch("/api/iec/texting-status");
+      setTexting({
+        mode: status.mode ?? "off",
+        testPhone: status.testPhone ?? "",
+        channelConfigured: Boolean((status as { channelConfigured?: boolean }).channelConfigured),
+      });
       setLoadError(null);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "The IEC list didn't load.");
@@ -224,7 +248,7 @@ export function IecView() {
             <h1>IEC interviews</h1>
             <p className="lede">
               Track Express candidates from the internal interview through IEC&apos;s Tuesday, Thursday, and Friday
-              interviews, the morning-before reminder, and hire start details. Texts are not sent from this page.
+              interviews, the morning-before reminder, and hire start details.
             </p>
           </div>
           <div className="intro-actions">
@@ -244,6 +268,66 @@ export function IecView() {
             )}
           </div>
         </div>
+
+        <p className={`iec-texting-banner iec-texting-${texting.mode}`} data-testid="iec-texting-banner">
+          {texting.mode === "off" && "Texting mode: Off. Automatic texts stay paused until IEC_TEXTING_ENABLED=true."}
+          {texting.mode === "test" && `Texting mode: Test. Every send goes to ${texting.testPhone || "the test phone"}.`}
+          {texting.mode === "live" && "Texting mode: Live. Texts go to the candidate's mobile."}
+        </p>
+
+        <div className="iec-stage-row" role="tablist" aria-label="IEC pages">
+          <button className={`iec-chip${tab === "tracker" ? " is-active" : ""}`} type="button" onClick={() => setTab("tracker")}>
+            Tracker
+          </button>
+          <button
+            className={`iec-chip${tab === "info" ? " is-active" : ""}`}
+            type="button"
+            data-testid="iec-info-tab"
+            onClick={() => setTab("info")}
+          >
+            IEC info
+          </button>
+        </div>
+
+        {tab === "info" ? (
+          <IecInfoPanel
+            info={info}
+            unlocked={unlocked}
+            onSave={async (next) => {
+              const saved = await iecFetch("/api/iec/info", { method: "PATCH", body: JSON.stringify(next) });
+              if (saved.info) setInfo(saved.info);
+            }}
+          />
+        ) : (
+          <>
+        <IecStats candidates={candidates} today={today} />
+
+        {unlocked && !texting.channelConfigured && (
+          <div className="iec-day-card" data-testid="iec-channel-helper">
+            <p className="eyebrow">Whippy channel</p>
+            <p>WHIPPY_CHANNEL_ID is not set. Unlock and list channels, then save the Mesa channel id in Vercel.</p>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                void iecFetch("/api/iec/channels")
+                  .then((body) => setChannels(body.channels ?? []))
+                  .catch((error: unknown) => setLoadError(error instanceof Error ? error.message : "Channels didn't load."));
+              }}
+            >
+              List Whippy channels
+            </button>
+            {channels.length > 0 && (
+              <ul>
+                {channels.map((channel) => (
+                  <li key={channel.id}>
+                    {channel.name} · {channel.phone} · {channel.id}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         <div className="filters iec-filters">
           <label className="field saved-search">
@@ -368,6 +452,8 @@ export function IecView() {
             </section>
           </>
         )}
+          </>
+        )}
       </main>
 
       {panel && (
@@ -418,6 +504,19 @@ export function IecView() {
                     throw error;
                   }
                 }}
+                info={info}
+                onSend={async (message, resend) => {
+                  try {
+                    await iecFetch(`/api/iec/candidates/${selected.id}/send`, {
+                      method: "POST",
+                      body: JSON.stringify({ message, resend }),
+                    });
+                    await pull();
+                  } catch (error) {
+                    await onUnauthorized(error);
+                    throw error;
+                  }
+                }}
                 onMessage={async (message, status) => {
                   try {
                     await iecFetch(`/api/iec/candidates/${selected.id}/messages`, {
@@ -436,6 +535,49 @@ export function IecView() {
         </div>
       )}
     </div>
+  );
+}
+
+function IecStats({ candidates, today }: { candidates: IecCandidate[]; today: string }) {
+  const weekStart = startOfPhoenixWeek(new Date(`${today}T19:00:00.000Z`));
+  const weekEnd = addDays(weekStart, 6);
+  const weekDays = [0, 1, 2, 3, 4, 5, 6]
+    .map((offset) => addDays(weekStart, offset))
+    .filter((day) => {
+      const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+      return weekday === 2 || weekday === 4 || weekday === 5;
+    });
+  const nextDay =
+    candidates
+      .map((candidate) => candidate.iecInterviewDate)
+      .filter((day): day is string => Boolean(day && day >= today))
+      .sort()[0] ?? null;
+  const nextRows = nextDay ? candidates.filter((candidate) => candidate.iecInterviewDate === nextDay) : [];
+  const month = today.slice(0, 7);
+  const hires = candidates.filter((candidate) => candidate.outcome === "hired" && (candidate.hiredAt ?? candidate.updatedAt).startsWith(month));
+
+  return (
+    <section className="stats iec-stats" data-testid="iec-stats" aria-label="IEC snapshot">
+      {weekDays.map((day) => (
+        <article key={day} className="stat">
+          <strong>{candidates.filter((candidate) => candidate.iecInterviewDate === day && day >= weekStart && day <= weekEnd).length}</strong>
+          <span>
+            {iecWeekdayName(day)} interviews
+          </span>
+        </article>
+      ))}
+      <article className="stat">
+        <strong>
+          {nextRows.filter((candidate) => candidate.confirmationStatus === "confirmed").length}/
+          {nextRows.filter((candidate) => candidate.confirmationStatus !== "confirmed").length}
+        </strong>
+        <span>Confirmed / unconfirmed{nextDay ? ` · ${nextDay}` : ""}</span>
+      </article>
+      <article className="stat">
+        <strong>{hires.length}</strong>
+        <span>Hires this month</span>
+      </article>
+    </section>
   );
 }
 
@@ -494,6 +636,13 @@ function CandidateCard({
           </dd>
         </div>
       </dl>
+      {candidate.lastReplyText && (
+        <p className="iec-reply">
+          {candidate.confirmationStatus === "pending" && !candidate.startConfirmed
+            ? `Replied: ${candidate.lastReplyText}`
+            : `Last reply: ${candidate.lastReplyText}`}
+        </p>
+      )}
       <button className="btn btn-primary" type="button" onClick={onOpen}>
         Open candidate
       </button>
@@ -770,15 +919,19 @@ function CandidateDetail({
   onClose,
   onSave,
   onMessage,
+  onSend,
+  info,
 }: {
   candidate: IecCandidate;
   recruiters: Recruiter[];
   unlocked: boolean;
   today: string;
+  info: IecInfo;
   onUnlock: () => void;
   onClose: () => void;
   onSave: (body: Record<string, unknown>) => Promise<void>;
   onMessage: (message: IecMessageKey, status: IecMessageSendStatus) => Promise<void>;
+  onSend: (message: IecMessageKey, resend: boolean) => Promise<void>;
 }) {
   const [confirmationStatus, setConfirmationStatus] = useState<IecConfirmationStatus>(candidate.confirmationStatus);
   const [outcome, setOutcome] = useState<IecOutcome>(candidate.outcome);
@@ -794,6 +947,7 @@ function CandidateDetail({
       hireDetails: outcome === "hired" ? hire : candidate.hireDetails,
     },
     recruiterName,
+    info,
   );
 
   useEffect(() => {
@@ -806,6 +960,14 @@ function CandidateDetail({
     <div data-testid="iec-detail-panel">
       <p className="eyebrow">{IEC_STAGE_LABELS[candidateStage(candidate)]}</p>
       <h2>{candidateName(candidate)}</h2>
+      {candidate.lastReplyText && (
+        <p className="banner" data-testid="iec-last-reply">
+          {candidate.confirmationStatus === "pending" && !candidate.startConfirmed
+            ? `Replied: ${candidate.lastReplyText}`
+            : `Last reply: ${candidate.lastReplyText}`}
+          {candidate.lastReplyAt ? ` · ${formatPrettyDateTime(candidate.lastReplyAt)}` : ""}
+        </p>
+      )}
       {!unlocked && (
         <p className="hint">
           Unlock with the team passcode to edit this candidate.{" "}
@@ -984,9 +1146,15 @@ function CandidateDetail({
 
       <section className="iec-detail-block" data-testid="iec-message-previews">
         <h3>Message previews</h3>
-        <p className="hint">Drafts only. This page does not send texts. Copy a preview if you need to paste it elsewhere.</p>
+        <p className="hint">Preview the text, then Send now or Resend. Automatic sends stay off until texting is enabled.</p>
         {IEC_MESSAGE_KEYS.map((key) => {
-          const status = candidate.messages[key] ?? { status: "not_sent" as const, at: null };
+          const status = candidate.messages[key] ?? {
+            status: "not_sent" as const,
+            at: null,
+            whippyMessageId: null,
+            needsResend: false,
+            error: null,
+          };
           return (
             <article key={key} className="iec-message-card">
               <header>
@@ -994,11 +1162,33 @@ function CandidateDetail({
                 <span>
                   {status.status.replace("_", " ")}
                   {status.at ? ` · ${formatPrettyDateTime(status.at)}` : ""}
+                  {status.whippyMessageId ? ` · ${status.whippyMessageId}` : ""}
                 </span>
               </header>
+              {status.needsResend && <p className="banner">IEC interview time changed after this text was sent. Resend if the candidate needs the new time.</p>}
+              {status.error && <p className="form-error">{status.error}</p>}
               <pre className="iec-message-preview">{previews[key]}</pre>
               <div className="iec-message-actions">
                 <CopyButton text={previews[key]} />
+                {unlocked && (
+                  <button
+                    className="btn btn-primary"
+                    type="button"
+                    data-testid={`iec-send-${key}`}
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      setError("");
+                      void onSend(key, status.status === "sent")
+                        .catch((reason: unknown) => {
+                          setError(reason instanceof Error ? reason.message : "That text didn't send.");
+                        })
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    {status.status === "sent" ? "Resend" : "Send now"}
+                  </button>
+                )}
                 {unlocked &&
                   (["not_sent", "sent", "failed"] as IecMessageSendStatus[]).map((value) => (
                     <button

@@ -1,4 +1,5 @@
 import { parseListFilters } from "@/lib/iec";
+import { sendDueEventMessages } from "@/lib/iecSend";
 import { getIecRepository } from "@/lib/iecStore";
 import { fail, ok, readJson, requireEditor } from "@/lib/http";
 
@@ -22,7 +23,8 @@ export async function POST(request: Request) {
   try {
     requireEditor(request);
     const result = await getIecRepository().create(await readJson(request));
-    return ok(result, 201);
+    const candidate = await sendDueEventMessages(null, result.candidate);
+    return ok({ ...result, candidate }, 201);
   } catch (error) {
     return fail(error);
   }

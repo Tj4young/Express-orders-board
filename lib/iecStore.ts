@@ -6,6 +6,7 @@ import path from "path";
 
 import { BoardError } from "./board";
 import {
+  applyInboundReply,
   createCandidate,
   createInitialIecState,
   filterCandidates,
@@ -13,6 +14,7 @@ import {
   parseCandidateInput,
   parseCandidatePatch,
   parseMessagePatch,
+  recordMessageSend,
   updateCandidate,
   updateMessageStatus,
   type Clock,
@@ -30,6 +32,17 @@ export type IecRepository = {
   create(body: unknown): Promise<{ state: IecPipelineState; candidate: IecCandidate }>;
   update(id: string, body: unknown): Promise<{ state: IecPipelineState; candidate: IecCandidate }>;
   updateMessage(id: string, body: unknown): Promise<{ state: IecPipelineState; candidate: IecCandidate }>;
+  recordSend(
+    id: string,
+    message: import("./iecTypes").IecMessageKey,
+    result: { status: import("./iecTypes").IecMessageSendStatus; whippyMessageId?: string | null; error?: string | null },
+  ): Promise<{ state: IecPipelineState; candidate: IecCandidate }>;
+  applyReply(
+    phone: string,
+    text: string,
+    intent: "yes" | "no" | "other",
+    stage: "interview" | "hire" | null,
+  ): Promise<IecCandidate | null>;
 };
 
 function clock(): Clock {
@@ -208,6 +221,11 @@ function repository(
     },
     updateMessage: (id, body) =>
       locked((state, now) => updateMessageStatus(state, id, parseMessagePatch(body), now)),
+    recordSend: (id, message, result) => locked((state, now) => recordMessageSend(state, id, message, result, now)),
+    applyReply: async (phone, text, intent, stage) => {
+      const result = await locked((state, now) => applyInboundReply(state, phone, text, intent, stage, now));
+      return result.candidate;
+    },
   };
 }
 

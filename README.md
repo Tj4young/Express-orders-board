@@ -91,7 +91,9 @@ Changes show up for everyone within a few seconds. You do not need to refresh.
 
 ## IEC interview tracker
 
-The **IEC** page tracks International Education Corporation candidates for Tempe and Mesa. IEC interviews only on Tuesday, Thursday, and Friday. Add a candidate with the team passcode, then update confirmation, outcome, and hire start details on the same page. Message previews use the Mesa office wording and can be copied. This page does not send texts. A later texting bot can read `/api/iec/candidates` and mark each message as sent or failed.
+The **IEC** page tracks International Education Corporation candidates for Tempe and Mesa. IEC interviews only on Tuesday, Thursday, and Friday. Add a candidate with the team passcode, then update confirmation, outcome, and hire start details on the same page. The **IEC info** tab holds the interview address, contacts, pay, and start details the texts use.
+
+Texting stays off until `IEC_TEXTING_ENABLED=true`. Also set `WHIPPY_API_KEY`, `WHIPPY_CHANNEL_ID`, and `CRON_SECRET`. Optional `IEC_TEST_PHONE` redirects every send to that number. Register the Whippy webhook at `/api/iec/whippy-webhook` (signature, or `?secret=` matching `WHIPPY_WEBHOOK_SECRET`). Vercel Cron calls `/api/iec/cron` at 6:30 AM, 8:00 AM, and 9:00 AM Arizona time.
 
 ## How the scoreboard works
 

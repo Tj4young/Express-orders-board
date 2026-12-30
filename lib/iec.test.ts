@@ -145,6 +145,6 @@ test("Collections interview preview adds the collections line and default pay", 
   const created = createCandidate(createInitialIecState(clock.now), parsed, clock);
   const preview = previewIecMessages(created.candidate, "Alex");
   assert.match(preview.iecConfirmation, /collections position working with an online university call center/);
-  assert.match(preview.expressConfirmation, /849 N\. Dobson Rd\. #107 Mesa AZ 85201/);
+  assert.match(preview.expressConfirmation, /849 N\. Dobson Rd\. #107, Mesa AZ 85201/);
   assert.match(preview.expressConfirmation, /Alex @ Express Employment Mesa/);
 });

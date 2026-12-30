@@ -1220,6 +1220,25 @@ a { color: var(--express); }
 .iec-message-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .iec-activity li { display: flex; flex-direction: column; gap: 2px; }
 .iec-activity strong { font-size: 0.82rem; color: var(--slate); }
+.iec-texting-banner {
+  margin: 0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-weight: 800;
+}
+.iec-texting-off { background: #eef3f7; color: var(--express-dark); }
+.iec-texting-test { background: #fff7ed; color: var(--aging); border: 1px solid var(--aging-line); }
+.iec-texting-live { background: #e8f7ee; color: var(--good); }
+.iec-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.iec-info, .iec-info-grid { display: flex; flex-direction: column; gap: 12px; }
+.iec-info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.iec-info-grid .btn { align-self: flex-start; margin-top: 8px; }
+.iec-process { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.iec-process span { display: block; color: var(--slate); font-weight: 650; }
+.iec-reply { margin: 0; font-weight: 700; color: var(--express-dark); }
+@media (max-width: 800px) {
+  .iec-stats, .iec-info-grid { grid-template-columns: 1fr; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .order-card.is-exiting, .order-card.is-targeted, .ticker-track, .win-card.is-new, .celebration-card, .live-dot { animation: none; }

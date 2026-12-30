@@ -78,7 +78,7 @@ export const IEC_MESSAGE_KEYS: IecMessageKey[] = [
 
 const CONFIRMATIONS: IecConfirmationStatus[] = ["pending", "confirmed", "declined"];
 const OUTCOMES: IecOutcome[] = ["pending", "hired", "not_selected", "no_show", "withdrew"];
-const SEND_STATUSES: IecMessageSendStatus[] = ["not_sent", "sent", "failed"];
+const SEND_STATUSES: IecMessageSendStatus[] = ["not_sent", "queued", "sent", "failed"];
 const MAX_ACTIVITY = 80;
 
 export type Clock = {
@@ -86,14 +86,18 @@ export type Clock = {
   id: () => string;
 };
 
+export function emptyMessageStatus(): IecMessageStatus {
+  return { status: "not_sent", at: null, whippyMessageId: null, needsResend: false, error: null };
+}
+
 export function emptyMessages(): Record<IecMessageKey, IecMessageStatus> {
   return {
-    expressConfirmation: { status: "not_sent", at: null },
-    iecConfirmation: { status: "not_sent", at: null },
-    reminder: { status: "not_sent", at: null },
-    hireConfirmation: { status: "not_sent", at: null },
-    startReminder: { status: "not_sent", at: null },
-    startDayReminder: { status: "not_sent", at: null },
+    expressConfirmation: emptyMessageStatus(),
+    iecConfirmation: emptyMessageStatus(),
+    reminder: emptyMessageStatus(),
+    hireConfirmation: emptyMessageStatus(),
+    startReminder: emptyMessageStatus(),
+    startDayReminder: emptyMessageStatus(),
   };
 }
 
@@ -396,7 +400,7 @@ export function parseMessagePatch(body: unknown): IecMessagePatch {
 }
 
 export function candidateStage(candidate: IecCandidate): IecStage {
-  if (candidate.outcome === "hired" && candidate.hireDetails?.startDate) return "start_confirmed";
+  if (candidate.outcome === "hired" && (candidate.startConfirmed || candidate.hireDetails?.startDate)) return "start_confirmed";
   if (candidate.outcome === "hired") return "hired";
   if (candidate.outcome === "not_selected") return "not_selected";
   if (candidate.outcome === "no_show") return "no_show";
@@ -454,6 +458,10 @@ export function createCandidate(
     outcome: "pending",
     hireDetails: null,
     messages: emptyMessages(),
+    lastReplyText: "",
+    lastReplyAt: null,
+    startConfirmed: false,
+    hiredAt: null,
     activity: [{ id: clock.id(), at: now, summary: `Added ${candidateName(input)}.` }],
     createdAt: now,
     updatedAt: now,
@@ -477,6 +485,13 @@ function describePatch(before: IecCandidate, after: IecCandidate): string[] {
   }
   if (before.iecInterviewDate !== after.iecInterviewDate || before.iecInterviewTime !== after.iecInterviewTime) {
     notes.push("IEC interview time updated.");
+    if (after.messages.iecConfirmation.status === "sent") {
+      after.messages = {
+        ...after.messages,
+        iecConfirmation: { ...after.messages.iecConfirmation, needsResend: true },
+      };
+      notes.push("IEC interview changed after the confirmation text. Resend if the candidate should get the new time.");
+    }
   }
   if (JSON.stringify(before.hireDetails) !== JSON.stringify(after.hireDetails)) {
     notes.push("Hire details updated.");
@@ -499,9 +514,16 @@ export function updateCandidate(
     hireDetails: patch.hireDetails === undefined ? current.hireDetails : patch.hireDetails,
     confirmationStatus: patch.confirmationStatus ?? current.confirmationStatus,
     outcome: patch.outcome ?? current.outcome,
+    startConfirmed: current.startConfirmed,
+    hiredAt: current.hiredAt,
     updatedAt: clock.now.toISOString(),
     activity: current.activity,
+    messages: { ...current.messages },
   };
+  if (next.outcome === "hired" && current.outcome !== "hired") next.hiredAt = clock.now.toISOString();
+  if (next.outcome !== "hired") {
+    next.startConfirmed = false;
+  }
   if (next.outcome !== "hired") {
     next.hireDetails = patch.outcome && patch.outcome !== "hired" ? current.hireDetails : next.hireDetails;
   }
@@ -513,6 +535,78 @@ export function updateCandidate(
     candidate: next,
     state: stamp(
       { ...state, candidates: state.candidates.map((item) => (item.id === id ? next : item)) },
+      clock,
+    ),
+  };
+}
+
+export function recordMessageSend(
+  state: IecPipelineState,
+  id: string,
+  message: IecMessageKey,
+  result: { status: IecMessageSendStatus; whippyMessageId?: string | null; error?: string | null },
+  clock: Clock,
+): { state: IecPipelineState; candidate: IecCandidate } {
+  const current = state.candidates.find((item) => item.id === id);
+  if (!current) throw new BoardError("That candidate is not on the IEC list.", 404);
+  const at = result.status === "not_sent" || result.status === "queued" ? current.messages[message].at : clock.now.toISOString();
+  const next: IecCandidate = {
+    ...current,
+    messages: {
+      ...current.messages,
+      [message]: {
+        status: result.status,
+        at: result.status === "queued" ? clock.now.toISOString() : at,
+        whippyMessageId: result.whippyMessageId ?? null,
+        needsResend: false,
+        error: result.error ?? null,
+      },
+    },
+    updatedAt: clock.now.toISOString(),
+    activity: pushActivity(current, clock, `${message} ${result.status.replace("_", " ")}.`),
+  };
+  return {
+    candidate: next,
+    state: stamp(
+      { ...state, candidates: state.candidates.map((item) => (item.id === id ? next : item)) },
+      clock,
+    ),
+  };
+}
+
+export function applyInboundReply(
+  state: IecPipelineState,
+  phone: string,
+  text: string,
+  intent: "yes" | "no" | "other",
+  stage: "interview" | "hire" | null,
+  clock: Clock,
+): { state: IecPipelineState; candidate: IecCandidate | null } {
+  const current = state.candidates.find((item) => item.phone === phone);
+  if (!current) return { state, candidate: null };
+  const next: IecCandidate = {
+    ...current,
+    lastReplyText: text.trim().slice(0, 500),
+    lastReplyAt: clock.now.toISOString(),
+    updatedAt: clock.now.toISOString(),
+    activity: current.activity,
+  };
+  if (intent === "yes" && stage === "hire") {
+    next.startConfirmed = true;
+    next.activity = pushActivity(next, clock, "Candidate replied YES. Start confirmed.");
+  } else if (intent === "yes") {
+    next.confirmationStatus = "confirmed";
+    next.activity = pushActivity(next, clock, "Candidate replied YES. Marked confirmed.");
+  } else if (intent === "no") {
+    next.confirmationStatus = "declined";
+    next.activity = pushActivity(next, clock, "Candidate replied NO. Marked declined.");
+  } else {
+    next.activity = pushActivity(next, clock, `Replied: ${next.lastReplyText}`);
+  }
+  return {
+    candidate: next,
+    state: stamp(
+      { ...state, candidates: state.candidates.map((item) => (item.id === current.id ? next : item)) },
       clock,
     ),
   };
@@ -532,7 +626,13 @@ export function updateMessageStatus(
     ...current,
     messages: {
       ...current.messages,
-      [patch.message]: { status: patch.status, at },
+      [patch.message]: {
+        ...current.messages[patch.message],
+        status: patch.status,
+        at,
+        needsResend: patch.status === "sent" ? false : current.messages[patch.message].needsResend,
+        error: patch.status === "failed" ? current.messages[patch.message].error : null,
+      },
     },
     updatedAt: clock.now.toISOString(),
     activity: pushActivity(
@@ -570,13 +670,19 @@ function normalizeHireDetails(value: unknown): IecHireDetails | null {
 }
 
 function asMessageStatus(value: unknown): IecMessageStatus {
-  if (!value || typeof value !== "object") return { status: "not_sent", at: null };
+  if (!value || typeof value !== "object") return emptyMessageStatus();
   const raw = value as Record<string, unknown>;
   const status = SEND_STATUSES.includes(raw.status as IecMessageSendStatus)
     ? (raw.status as IecMessageSendStatus)
     : "not_sent";
   const at = typeof raw.at === "string" ? raw.at : null;
-  return { status, at };
+  return {
+    status,
+    at,
+    whippyMessageId: typeof raw.whippyMessageId === "string" ? raw.whippyMessageId : null,
+    needsResend: raw.needsResend === true,
+    error: typeof raw.error === "string" ? raw.error : null,
+  };
 }
 
 export function normalizeIecState(raw: unknown): IecPipelineState {
@@ -624,6 +730,10 @@ export function normalizeIecState(raw: unknown): IecPipelineState {
           outcome: OUTCOMES.includes(row.outcome as IecOutcome) ? (row.outcome as IecOutcome) : "pending",
           hireDetails: normalizeHireDetails(row.hireDetails),
           messages,
+          lastReplyText: typeof row.lastReplyText === "string" ? row.lastReplyText : "",
+          lastReplyAt: typeof row.lastReplyAt === "string" ? row.lastReplyAt : null,
+          startConfirmed: row.startConfirmed === true,
+          hiredAt: typeof row.hiredAt === "string" ? row.hiredAt : null,
           activity: Array.isArray(row.activity) ? row.activity : [],
           createdAt: typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString(),
           updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : new Date().toISOString(),
