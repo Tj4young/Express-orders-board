@@ -43,15 +43,18 @@ import { interviewsCsv } from "@/lib/iecInterviews";
 import type { PriorSummary } from "@/lib/iecPrior";
 import { personSubmitErrors, personSubmitReady } from "@/lib/personIdentity";
 
+import { BulkTextBar } from "./BulkTextBar";
+import { BulkTextDialog } from "./BulkTextDialog";
 import { IecClassBoard } from "./IecClassBoard";
 import { IecInfoPanel } from "./IecInfoPanel";
 import { IecInterviewsTable } from "./IecInterviewsTable";
 import { IecPriorFlag } from "./IecPriorFlag";
 import { IecPipelinePanel } from "./IecPipelinePanel";
-import { SelectedTextBar } from "./SelectedTextBar";
 import { OfficeBackdrop, PhotoCredit } from "./OfficeBackdrop";
 import { useOffice } from "./OfficeProvider";
+import { usePersonSelection } from "./usePersonSelection";
 import { SiteHeader } from "./SiteHeader";
+import "./bulk-text.css";
 import "./iec-interviews.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
@@ -163,8 +166,10 @@ export function IecView({ section = "classes" }: { section?: "classes" | "histor
     testPhone: "",
     iecTextingEnabled: false,
   });
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [composeOpen, setComposeOpen] = useState(false);
   const today = formatPhoenixISODate(new Date());
+  const visibleIds = useMemo(() => candidates.map((candidate) => candidate.id), [candidates]);
+  const selection = usePersonSelection(visibleIds);
 
   useEffect(() => {
     if (selectedOffice !== "mesa") router.replace("/tempe");
@@ -238,22 +243,10 @@ export function IecView({ section = "classes" }: { section?: "classes" | "histor
     setPanel({ type: "detail", id });
   }
 
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const textingOff = !texting.iecTextingEnabled || texting.mode === "off";
-
-  function toggleSelected(id: string) {
-    setSelectedIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
-  }
+  const textingReady = texting.iecTextingEnabled && texting.mode !== "off";
 
   function toggleClass(ids: string[], selected: boolean) {
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      for (const id of ids) {
-        if (selected) next.add(id);
-        else next.delete(id);
-      }
-      return [...next];
-    });
+    for (const id of ids) selection.toggle(id, selected);
   }
 
   function requireUnlock(next: Panel) {
@@ -463,8 +456,8 @@ export function IecView({ section = "classes" }: { section?: "classes" | "histor
                   recruiters={recruiters}
                   today={today}
                   unlocked={unlocked}
-                  selectedIds={selectedSet}
-                  onToggle={toggleSelected}
+                  selectedIds={selection.selectedIds}
+                  onToggle={selection.toggle}
                   onToggleClass={toggleClass}
                   onOpen={openCandidate}
                   onPatch={async (id, body) => {
@@ -504,8 +497,8 @@ export function IecView({ section = "classes" }: { section?: "classes" | "histor
             candidates={candidates}
             today={today}
             unlocked={unlocked}
-            selectedIds={selectedSet}
-            onToggle={toggleSelected}
+            selectedIds={selection.selectedIds}
+            onToggle={selection.toggle}
             onToggleClass={toggleClass}
             onOpen={openCandidate}
             onPatch={async (id, body) => {
@@ -523,19 +516,25 @@ export function IecView({ section = "classes" }: { section?: "classes" | "histor
           />
         )}
         {tab === "tracker" && (
-          <SelectedTextBar
-            selectedCount={selectedIds.length}
-            textingOff={textingOff}
+          <BulkTextBar
+            count={selection.selected.length}
+            ready={textingReady}
+            unsetLabel="IEC texting is off"
+            onText={() => setComposeOpen(true)}
+            onClear={selection.clear}
+          />
+        )}
+        {composeOpen && (
+          <BulkTextDialog
+            office="mesa"
+            list="iec"
+            ids={selection.selected}
             unlocked={unlocked}
-            previewFirstName={candidates.find((candidate) => selectedSet.has(candidate.id))?.firstName}
-            onClear={() => setSelectedIds([])}
             onNeedUnlock={openUnlock}
-            onSend={async (message) => {
-              await iecFetch("/api/iec/candidates/text", {
-                method: "POST",
-                body: JSON.stringify({ ids: selectedIds, message, confirm: true }),
-              });
-              setSelectedIds([]);
+            onClose={() => setComposeOpen(false)}
+            onSent={() => {
+              selection.clear();
+              void pull();
             }}
           />
         )}

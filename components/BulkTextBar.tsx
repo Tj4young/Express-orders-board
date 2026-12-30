@@ -5,11 +5,13 @@ import { TEXTING_NOT_SET_UP } from "@/lib/bulkText";
 export function BulkTextBar({
   count,
   ready,
+  unsetLabel = TEXTING_NOT_SET_UP,
   onText,
   onClear,
 }: {
   count: number;
   ready: boolean;
+  unsetLabel?: string;
   onText: () => void;
   onClear: () => void;
 }) {
@@ -25,7 +27,7 @@ export function BulkTextBar({
         </button>
       ) : (
         <button className="btn is-unset" type="button" data-testid="text-selected" disabled>
-          {TEXTING_NOT_SET_UP}
+          {unsetLabel}
         </button>
       )}
       <button className="btn btn-ghost" type="button" data-testid="clear-selected" onClick={onClear}>

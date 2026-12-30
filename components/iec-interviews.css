@@ -20,7 +20,7 @@
 .iec-class-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .iec-class-person {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px 12px;
   align-items: center;
   border: 1px solid rgba(0, 82, 136, 0.12);
@@ -66,8 +66,15 @@
 .iec-section-nav { display: flex; flex-wrap: wrap; gap: 8px; }
 .iec-section-nav a.iec-chip { text-decoration: none; }
 .iec-history-filters { align-items: end; }
+[data-testid="iec-tracker"]:has(.bulk-text-bar) { padding-bottom: 84px; }
 @media (max-width: 720px) {
-  .iec-class-person { grid-template-columns: 1fr; }
+  [data-testid="iec-tracker"] .bulk-text-bar {
+    bottom: 84px;
+    padding-right: 72px;
+  }
+}
+@media (max-width: 720px) {
+  .iec-class-person { grid-template-columns: auto 1fr; }
 }
 .iec-interviews-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .iec-session {
@@ -163,4 +170,5 @@
 .iec-prior-badge.is-severe { background: #fde8e6; color: #9b1c1c; }
 @media (max-width: 720px) {
   .iec-table { min-width: 860px; }
+  .iec-class-person { grid-template-columns: auto 1fr; }
 }

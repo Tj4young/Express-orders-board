@@ -7,48 +7,37 @@ import test from "node:test";
 process.env.TEAM_PASSCODE = "tempe-mesa";
 process.env.BOARD_FILE = path.join(mkdtempSync(path.join(tmpdir(), "iec-sel-board-")), "board.json");
 process.env.IEC_FILE = path.join(mkdtempSync(path.join(tmpdir(), "iec-sel-")), "iec.json");
+process.env.IEC_STOP_FILE = path.join(mkdtempSync(path.join(tmpdir(), "iec-sel-stop-")), "stop.json");
+process.env.MATCHES_FILE = path.join(mkdtempSync(path.join(tmpdir(), "iec-sel-matches-")), "matches.json");
 
 import { POST as POST_CANDIDATE } from "../app/api/iec/candidates/route";
-import { POST as POST_TEXT } from "../app/api/iec/candidates/text/route";
-import { sendSelectedIecTexts } from "./iecSelectedSend";
-import {
-  assertSelectedText,
-  iecSelectedTextingOn,
-  renderSelectedText,
-  selectedTextWarning,
-} from "./iecSelectedText";
+import { POST as BULK } from "../app/api/bulk-text/route";
+import { sendBulkTexts } from "./bulkTextSend";
+import { defaultBulkTemplate, renderBulkTemplate } from "./bulkText";
+import { iecSelectedTextingOn } from "./iecSelectedText";
 import { resetIecRepositoryForTests, getIecRepository } from "./iecStore";
 import { resetRepositoryForTests } from "./store";
 import { setWhippyClientForTests } from "./whippy";
 
 const passcode = { "content-type": "application/json", "x-team-passcode": "tempe-mesa" };
 
-test("selected texts fill {first name} and fall back to Hi there", () => {
-  assert.equal(renderSelectedText("Hi {first name}, class is at 10.", "Avery"), "Hi Avery, class is at 10.");
-  assert.equal(renderSelectedText("Hi {first name}, class is at 10.", ""), "Hi Hi there, class is at 10.");
-  assert.equal(renderSelectedText("{first name}", "  "), "Hi there");
-  assert.match(selectedTextWarning("x".repeat(161)) ?? "", /warning past 160/);
-  assert.match(selectedTextWarning("Hi 🎉") ?? "", /No emoji/);
-  assert.throws(() => assertSelectedText("Hi 🎉"), /no emoji/);
+test("IEC selected texts fill {first name} and fall back to Hi there", () => {
+  assert.equal(defaultBulkTemplate("iec", "mesa"), "Hi {first name}, ");
+  assert.equal(renderBulkTemplate("Hi {first name}, class is at 10.", "Avery"), "Hi Avery, class is at 10.");
+  assert.equal(renderBulkTemplate("Hi {first name}, class is at 10.", ""), "Hi there, class is at 10.");
   assert.equal(iecSelectedTextingOn({}), false);
   assert.equal(iecSelectedTextingOn({ IEC_TEXTING_ENABLED: "true" }), true);
   assert.equal(iecSelectedTextingOn({ IEC_TEXTING_ENABLED: "true", TEXTING_MODE: "off" }), false);
 });
 
-test("selected IEC texts stay off unless IEC_TEXTING_ENABLED is true", async () => {
+test("IEC selected texts stay off unless IEC_TEXTING_ENABLED is true", async () => {
   resetRepositoryForTests();
   resetIecRepositoryForTests();
-  delete process.env.IEC_TEXTING_ENABLED;
+  process.env.IEC_TEXTING_ENABLED = "false";
+  process.env.TEXTING_MODE = "live";
+  process.env.WHIPPY_CHANNEL_ID = "+14805550000";
+  process.env.WHIPPY_API_KEY = "key";
   let sends = 0;
-  setWhippyClientForTests({
-    async listChannels() {
-      return [{ id: "ch", name: "Mesa", phone: "+14805550000" }];
-    },
-    async sendSms() {
-      sends += 1;
-      return { id: "msg-off" };
-    },
-  });
 
   const created = await POST_CANDIDATE(
     new Request("http://local/api/iec/candidates", {
@@ -57,7 +46,7 @@ test("selected IEC texts stay off unless IEC_TEXTING_ENABLED is true", async () 
       body: JSON.stringify({
         firstName: "Avery",
         lastName: "Sample",
-        phone: "4805550101",
+        phone: "4805550198",
         office: "mesa",
         positionType: "admissions",
         recruiterId: "rec_alex",
@@ -69,21 +58,31 @@ test("selected IEC texts stay off unless IEC_TEXTING_ENABLED is true", async () 
   const createdBody = (await created.json()) as { candidate?: { id: string } };
   assert.equal(created.status, 201);
   const id = createdBody.candidate?.id as string;
+  setWhippyClientForTests({
+    async listChannels() {
+      return [{ id: "ch", name: "Mesa", phone: "+14805550000" }];
+    },
+    async sendSms() {
+      sends += 1;
+      return { id: "msg-off" };
+    },
+  });
 
-  const denied = await POST_TEXT(
-    new Request("http://local/api/iec/candidates/text", {
+  const denied = await BULK(
+    new Request("http://local/api/bulk-text", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ids: [id], message: "Hi {first name}", confirm: true }),
+      body: JSON.stringify({ office: "mesa", list: "iec", ids: [id], body: "Hi {first name}", senderName: "Alex", action: "send", confirm: true }),
     }),
   );
   assert.equal(denied.status, 401);
 
-  const off = await POST_TEXT(
-    new Request("http://local/api/iec/candidates/text", {
+  process.env.IEC_TEXTING_ENABLED = "false";
+  const off = await BULK(
+    new Request("http://local/api/bulk-text", {
       method: "POST",
       headers: passcode,
-      body: JSON.stringify({ ids: [id], message: "Hi {first name}", confirm: true }),
+      body: JSON.stringify({ office: "mesa", list: "iec", ids: [id], body: "Hi {first name}", senderName: "Alex", action: "send", confirm: true }),
     }),
   );
   const offBody = (await off.json()) as { error?: string };
@@ -93,7 +92,7 @@ test("selected IEC texts stay off unless IEC_TEXTING_ENABLED is true", async () 
 
   process.env.IEC_TEXTING_ENABLED = "true";
   process.env.TEXTING_MODE = "live";
-  process.env.WHIPPY_CHANNEL_ID = "ch";
+  process.env.WHIPPY_CHANNEL_ID = "+14805550000";
   process.env.WHIPPY_API_KEY = "key";
   const sentBodies: string[] = [];
   setWhippyClientForTests({
@@ -108,17 +107,32 @@ test("selected IEC texts stay off unless IEC_TEXTING_ENABLED is true", async () 
   });
   const noonPhoenix = new Date("2026-12-30T19:00:00.000Z");
   const person = (await getIecRepository().read()).candidates[0]!;
-  const result = await sendSelectedIecTexts({
+  const result = await sendBulkTexts({
+    office: "mesa",
+    list: "iec",
     ids: [person.id],
-    message: "Hi {first name}, see you at class.",
+    body: "Hi {first name}, see you at class.",
+    senderName: "Alex",
+    confirm: true,
     now: noonPhoenix,
+    throttleMs: 0,
   });
   assert.equal(result.sent, 1);
   assert.equal(sends, 1);
   assert.equal(sentBodies[0], "Hi Avery, see you at class.");
 
   await assert.rejects(
-    () => sendSelectedIecTexts({ ids: [person.id], message: "Hi {first name}", now: new Date("2026-12-30T05:00:00.000Z") }),
+    () =>
+      sendBulkTexts({
+        office: "mesa",
+        list: "iec",
+        ids: [person.id],
+        body: "Hi {first name}",
+        senderName: "Alex",
+        confirm: true,
+        now: new Date("2026-12-30T05:00:00.000Z"),
+        throttleMs: 0,
+      }),
     /8 AM to 9 PM/,
   );
 

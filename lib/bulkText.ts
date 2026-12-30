@@ -6,7 +6,7 @@ export const BULK_SMS_MAX = 1000;
 export const BULK_RESEND_GAP_MS = 24 * 60 * 60 * 1000;
 export const TEXTING_NOT_SET_UP = "Texting not set up yet";
 
-export type BulkTextList = "zip" | "inquiries" | "matches";
+export type BulkTextList = "zip" | "inquiries" | "matches" | "iec";
 
 export type BulkTextPerson = {
   id: string;
@@ -57,6 +57,9 @@ export function defaultBulkTemplate(list: BulkTextList, office: OfficeId, extras
   }
   if (list === "inquiries") {
     return `Hi {first name}, Express ${city} here. Still ready to book a phone interview? Reply YES and we'll set up a time.`;
+  }
+  if (list === "iec") {
+    return "Hi {first name}, ";
   }
   const position = extras.position?.trim() || "this job";
   return `Hi {first name}, Express ${city} here about ${position}. Interested? Reply YES.`;

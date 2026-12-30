@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 import {
   BULK_SMS_WARN,
@@ -93,6 +94,14 @@ export function BulkTextDialog({
   }, []);
 
   useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  useEffect(() => {
     void bulkFetch({
       office,
       list,
@@ -110,7 +119,7 @@ export function BulkTextDialog({
 
   const blocked = Boolean(longest.error) || !preview || preview.count === 0 || !preview.ready;
 
-  return (
+  return createPortal(
     <div className="backdrop" onMouseDown={onClose}>
       <div
         className="dialog bulk-dialog"
@@ -264,6 +273,7 @@ export function BulkTextDialog({
             ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

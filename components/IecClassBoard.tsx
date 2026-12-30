@@ -6,8 +6,9 @@ import type { PriorSummary } from "@/lib/iecPrior";
 import type { IecCandidate, IecConfirmationStatus, IecOutcome } from "@/lib/iecTypes";
 
 import { IecPriorBadge } from "./IecPriorFlag";
+import { PersonSelect, SelectAllHeader } from "./PersonSelect";
+import "./bulk-text.css";
 import "./iec-interviews.css";
-import "./selected-text.css";
 
 export function IecClassBoard({
   candidates,
@@ -23,7 +24,7 @@ export function IecClassBoard({
   today: string;
   unlocked: boolean;
   selectedIds: Set<string>;
-  onToggle: (id: string) => void;
+  onToggle: (id: string, checked: boolean) => void;
   onToggleClass: (ids: string[], selected: boolean) => void;
   onOpen: (id: string) => void;
   onPatch: (id: string, body: Record<string, unknown>) => Promise<void>;
@@ -43,7 +44,6 @@ export function IecClassBoard({
     <section className="iec-classes" data-testid="iec-upcoming-classes">
       {sessions.map((session) => {
         const ids = session.rows.map((row) => row.id);
-        const allSelected = ids.length > 0 && ids.every((id) => selectedIds.has(id));
         return (
           <article key={session.key} className="iec-class-card" data-testid="iec-class-card">
             <header className="iec-class-head">
@@ -55,15 +55,11 @@ export function IecClassBoard({
                 <p className="iec-class-counts" data-testid="iec-class-counts">
                   {classHeaderCounts(session)}
                 </p>
-                <label className="iec-select">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    data-testid="iec-select-all-class"
-                    onChange={() => onToggleClass(ids, !allSelected)}
-                  />
-                  Select all
-                </label>
+                <SelectAllHeader
+                  visibleIds={ids}
+                  selectedIds={selectedIds}
+                  onToggle={(selectAll) => onToggleClass(ids, selectAll)}
+                />
               </div>
             </header>
             <ul className="iec-class-people">
@@ -71,15 +67,14 @@ export function IecClassBoard({
                 const status = classPersonStatus(candidate);
                 return (
                   <li key={candidate.id} className="iec-class-person" data-testid="iec-class-person">
-                    <label className="iec-select" onClick={(event) => event.stopPropagation()}>
-                      <input
-                        type="checkbox"
+                    <span onClick={(event) => event.stopPropagation()}>
+                      <PersonSelect
+                        id={candidate.id}
+                        name={candidateName(candidate)}
                         checked={selectedIds.has(candidate.id)}
-                        aria-label={`Select ${candidateName(candidate)}`}
-                        data-testid="iec-select-person"
-                        onChange={() => onToggle(candidate.id)}
+                        onChange={(checked) => onToggle(candidate.id, checked)}
                       />
-                    </label>
+                    </span>
                     <button type="button" className="iec-class-person-main" onClick={() => onOpen(candidate.id)}>
                       <strong>
                         {candidateName(candidate)}

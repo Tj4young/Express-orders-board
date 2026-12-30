@@ -15,8 +15,9 @@ import type { IecCandidate, IecConfirmationStatus, IecOutcome } from "@/lib/iecT
 import type { Recruiter } from "@/lib/types";
 
 import { IecPriorBadge } from "./IecPriorFlag";
+import { PersonSelect, SelectAllHeader } from "./PersonSelect";
+import "./bulk-text.css";
 import "./iec-interviews.css";
-import "./selected-text.css";
 
 export function IecInterviewsTable({
   candidates,
@@ -34,7 +35,7 @@ export function IecInterviewsTable({
   today: string;
   unlocked: boolean;
   selectedIds: Set<string>;
-  onToggle: (id: string) => void;
+  onToggle: (id: string, checked: boolean) => void;
   onToggleClass: (ids: string[], selected: boolean) => void;
   onOpen: (id: string) => void;
   onPatch: (id: string, body: Record<string, unknown>) => Promise<void>;
@@ -66,19 +67,11 @@ export function IecInterviewsTable({
               >
                 {collapsed ? "▸" : "▾"} {sessionTitle(session)}
               </button>
-              <label className="iec-select">
-                <input
-                  type="checkbox"
-                  checked={session.rows.length > 0 && session.rows.every((row) => selectedIds.has(row.id))}
-                  data-testid="iec-select-all-class"
-                  onChange={() => {
-                    const ids = session.rows.map((row) => row.id);
-                    const allSelected = ids.every((id) => selectedIds.has(id));
-                    onToggleClass(ids, !allSelected);
-                  }}
-                />
-                Select all
-              </label>
+              <SelectAllHeader
+                visibleIds={session.rows.map((row) => row.id)}
+                selectedIds={selectedIds}
+                onToggle={(selectAll) => onToggleClass(session.rows.map((row) => row.id), selectAll)}
+              />
             </div>
             {!collapsed && (
               <div className="iec-table-wrap">
@@ -110,15 +103,12 @@ export function IecInterviewsTable({
                           onClick={() => onOpen(candidate.id)}
                         >
                           <td onClick={(event) => event.stopPropagation()}>
-                            <label className="iec-select">
-                              <input
-                                type="checkbox"
-                                checked={selectedIds.has(candidate.id)}
-                                aria-label={`Select ${candidateName(candidate)}`}
-                                data-testid="iec-select-person"
-                                onChange={() => onToggle(candidate.id)}
-                              />
-                            </label>
+                            <PersonSelect
+                              id={candidate.id}
+                              name={candidateName(candidate)}
+                              checked={selectedIds.has(candidate.id)}
+                              onChange={(checked) => onToggle(candidate.id, checked)}
+                            />
                           </td>
                           <td className="iec-sticky-name">
                             {candidateName(candidate)}
