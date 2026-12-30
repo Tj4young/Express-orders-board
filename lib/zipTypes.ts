@@ -32,6 +32,10 @@ export type ZipApplicant = {
   status: ZipApplicantStatus;
   pipelinePersonId: string | null;
   inquiryId: string | null;
+  lastTextedAt: string | null;
+  lastOutboundText: string | null;
+  lastTextedBy: string | null;
+  doNotText: boolean;
   createdAt: string;
   updatedAt: string;
 };

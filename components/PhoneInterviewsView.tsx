@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { formatTextedBadge } from "@/lib/bulkText";
 import { OFFICES } from "@/lib/offices";
 import { formatPrettyDate, formatPrettyDateTime } from "@/lib/time";
 import type { OfficeId } from "@/lib/types";
@@ -15,9 +16,15 @@ import {
 } from "@/lib/scheduleTypes";
 
 import { useBoard } from "./BoardProvider";
+import { BulkTextBar } from "./BulkTextBar";
+import { BulkTextDialog } from "./BulkTextDialog";
 import { OfficeBackdrop, PhotoCredit } from "./OfficeBackdrop";
 import { useOffice } from "./OfficeProvider";
+import { PersonSelect, SelectAllHeader } from "./PersonSelect";
 import { SiteHeader } from "./SiteHeader";
+import { useOfficeTextingReady } from "./useOfficeTextingReady";
+import { usePersonSelection } from "./usePersonSelection";
+import "./bulk-text.css";
 import "./phone-interviews.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
@@ -77,6 +84,10 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
   const [blackout, setBlackout] = useState("");
   const [rescheduleId, setRescheduleId] = useState<string | null>(null);
   const [slots, setSlots] = useState<OpenSlot[]>([]);
+  const [composeOpen, setComposeOpen] = useState(false);
+  const inquiryIds = useMemo(() => inquiries.map((inquiry) => inquiry.id), [inquiries]);
+  const selection = usePersonSelection(inquiryIds);
+  const textingReady = useOfficeTextingReady(office, unlocked);
 
   useEffect(() => {
     if (selectedOffice !== office) router.replace(`/${selectedOffice}/interviews`);
@@ -286,7 +297,8 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
             <p className="eyebrow">{info.name}</p>
             <h1>Phone interviews</h1>
             <p className="lede">
-              {info.short} phone screens stay on this desk. Terry books the slots. This page never sends a text.
+              {info.short} phone screens stay on this desk. Terry books the slots. Select inquiries to text them from this
+              desk.
             </p>
           </div>
         </div>
@@ -520,11 +532,28 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
                   <p>When someone texts YES, they show up here for {info.short} until they are booked.</p>
                 </div>
               ) : (
-                inquiries.map((inquiry) => (
+                <>
+                <SelectAllHeader
+                  visibleIds={inquiryIds}
+                  selectedIds={selection.selectedIds}
+                  onToggle={selection.toggleVisible}
+                />
+                {inquiries.map((inquiry) => (
                   <article key={inquiry.id} className="phone-card" data-testid="inquiry-card">
                     <header>
+                      <PersonSelect
+                        id={inquiry.id}
+                        name={inquiry.name}
+                        checked={selection.selectedIds.has(inquiry.id)}
+                        onChange={(checked) => selection.toggle(inquiry.id, checked)}
+                      />
                       <strong>
                         {inquiry.name}
+                        {inquiry.lastTextedAt && (
+                          <span className="bulk-texted" data-testid="texted-badge">
+                            {formatTextedBadge(inquiry.lastTextedAt)}
+                          </span>
+                        )}
                         {inquiry.submittedBefore && (
                           <span className="phone-flag" data-testid="inquiry-submitted-before">
                             {inquiry.submittedBefore.message}
@@ -626,7 +655,14 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
                       </button>
                     </div>
                   </article>
-                ))
+                ))}
+                <BulkTextBar
+                  count={selection.selectedVisible.length}
+                  ready={textingReady}
+                  onText={() => setComposeOpen(true)}
+                  onClear={selection.clear}
+                />
+                </>
               )}
               </>
             ) : grouped.length === 0 ? (
@@ -730,6 +766,19 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
               ))
             )}
           </section>
+        )}
+        {composeOpen && (
+          <BulkTextDialog
+            office={office}
+            list="inquiries"
+            ids={selection.selectedVisible}
+            unlocked={unlocked}
+            onNeedUnlock={openUnlock}
+            onClose={() => setComposeOpen(false)}
+            onSent={() => {
+              void pull();
+            }}
+          />
         )}
         <PhotoCredit office={office} />
       </main>

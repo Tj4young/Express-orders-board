@@ -30,8 +30,8 @@ export function ZipView({ office }: { office: OfficeId }) {
             <p className="eyebrow">{info.name}</p>
             <h1>ZipRecruiter</h1>
             <p className="lede">
-              Applicants for {info.short} stay on this desk. Move someone to Inquiries or mark not a fit. This list
-              never sends a text.
+              Applicants for {info.short} stay on this desk. Select people to text, move someone to Inquiries, or mark
+              not a fit. Tempe and Mesa never share this list.
             </p>
           </div>
           <div className="intro-actions">

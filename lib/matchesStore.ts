@@ -30,7 +30,7 @@ export type MatchesRepository = {
   counts(): Promise<Record<string, number>>;
   getList(orderId: string): Promise<OrderMatchList | null>;
   replaceList(input: MatchPushInput, now?: Date): Promise<OrderMatchList>;
-  recordSend(orderId: string, phone: string, body: string, now?: Date): Promise<MatchesState>;
+  recordSend(orderId: string, phone: string, body: string, now?: Date, senderName?: string): Promise<MatchesState>;
   applyReply(phone: string, text: string, now?: Date): Promise<{ matched: boolean; stop: boolean }>;
   moveBucket(orderId: string, phone: string, bucket: MatchBucket): Promise<OrderMatchList>;
   markDoNotText(phone: string, reason: string, now?: Date): Promise<void>;
@@ -192,8 +192,8 @@ function repository(
       const result = await locked((state) => replaceOrderList(state, input, now));
       return result.list;
     },
-    recordSend: (orderId, phone, body, now = new Date()) =>
-      locked((state) => recordMatchSend(state, orderId, phone, body, now)),
+    recordSend: (orderId, phone, body, now = new Date(), senderName = "") =>
+      locked((state) => recordMatchSend(state, orderId, phone, body, now, senderName)),
     applyReply: async (phone, text, now = new Date()) => {
       const result = await locked((state) => applyMatchReply(state, phone, text, now));
       return { matched: result.matched, stop: result.stop };
