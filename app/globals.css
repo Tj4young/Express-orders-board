@@ -321,7 +321,7 @@ a { color: var(--express); }
 }
 .filters select { min-width: 160px; font-size: 1rem; }
 
-.order-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.order-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .order-card, .win-card {
   background: white;
   border: 1px solid var(--line);
@@ -1553,8 +1553,9 @@ a { color: var(--express); }
   color: var(--slate);
 }
 .order-brief-body p, .order-brief-error p { margin: 0; color: var(--charcoal); font-size: 0.95rem; }
-.order-brief-body ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 4px; }
+.order-brief-body ul { margin: 0; padding-left: 1.2rem; list-style: disc; }
 .order-brief-body li { color: var(--charcoal); font-size: 0.95rem; }
+.order-brief-body li + li { margin-top: 4px; }
 .order-brief-body a { font-weight: 700; }
 .order-brief-refresh { align-self: flex-start; min-height: 36px; padding: 6px 10px; }
 .order-brief-skeleton span {
