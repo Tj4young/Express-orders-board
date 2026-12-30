@@ -63,6 +63,7 @@ Replace `your-site` with the address Vercel gave you.
 | The office TV | `https://your-site.vercel.app/battle` |
 | Wins / Hall of Fame | `https://your-site.vercel.app/wins` |
 | Lost orders | `https://your-site.vercel.app/lost` |
+| IEC interviews | `https://your-site.vercel.app/iec` |
 
 On the TV, open the Battle page, tap the browser’s full-screen control, and leave it there. That page is view-only. It never shows **+1 Filled** or **Add order**, even if someone unlocks another computer.
 
@@ -87,6 +88,10 @@ On the TV, open the Battle page, tap the browser’s full-screen control, and le
 14. **Add example order** puts one clearly labeled sample on the board (`EXAMPLE — Demo Client`). It is optional, there can be only one, and it is not a real job. Delete it when you are done looking.
 
 Changes show up for everyone within a few seconds. You do not need to refresh.
+
+## IEC interview tracker
+
+The **IEC** page tracks International Education Corporation candidates for Tempe and Mesa. IEC interviews only on Tuesday, Thursday, and Friday. Add a candidate with the team passcode, then update confirmation, outcome, and hire start details on the same page. Message previews use the Mesa office wording and can be copied. This page does not send texts. A later texting bot can read `/api/iec/candidates` and mark each message as sent or failed.
 
 ## How the scoreboard works
 
