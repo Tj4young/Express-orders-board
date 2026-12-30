@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { OFFICES } from "@/lib/offices";
 import { formatPrettyDate, formatPrettyDateTime } from "@/lib/time";
@@ -67,6 +67,7 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
   const [author, setAuthor] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [bookInquiryId, setBookInquiryId] = useState<string | null>(null);
+  const slotPickerRef = useRef<HTMLDivElement | null>(null);
   const [config, setConfig] = useState<OfficeScheduleConfig | null>(null);
   const [error, setError] = useState("");
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -116,6 +117,11 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
   useEffect(() => {
     setAuthor(storedAuthor());
   }, []);
+
+  useEffect(() => {
+    if (!rescheduleId && !bookInquiryId) return;
+    slotPickerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [rescheduleId, bookInquiryId, slots.length]);
 
   const grouped = useMemo(() => {
     const days = new Map<string, PhoneBookingView[]>();
@@ -232,13 +238,12 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
   async function saveNote(id: string) {
     const text = (noteDrafts[id] ?? "").trim();
     if (!text) return;
-    let name = author.trim();
+    const name = author.trim();
     if (!name) {
-      name = window.prompt("Your name for this note")?.trim() ?? "";
-      if (!name) return;
-      window.localStorage.setItem(AUTHOR_KEY, name);
-      setAuthor(name);
+      setError("Enter your name before adding a note.");
+      return;
     }
+    window.localStorage.setItem(AUTHOR_KEY, name);
     setPendingId(id);
     try {
       await scheduleFetch(`/api/schedule/inquiries/${id}`, {
@@ -467,7 +472,7 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
               </form>
             )}
             {(rescheduleId || bookInquiryId) && (
-              <div className="phone-settings" data-testid="phone-reschedule">
+              <div className="phone-settings" data-testid="phone-reschedule" ref={slotPickerRef}>
                 <h2>{bookInquiryId ? "Pick a phone interview time" : "Pick a new time"}</h2>
                 <div className="phone-slot-list">
                   {slots.map((slot) => (
@@ -494,7 +499,20 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
               </div>
             )}
             {tab === "inquiries" ? (
-              inquiries.length === 0 ? (
+              <>
+              <label className="field inquiry-author">
+                Your name
+                <input
+                  value={author}
+                  placeholder="Alex"
+                  data-testid="inquiry-author"
+                  onChange={(event) => {
+                    setAuthor(event.target.value);
+                    window.localStorage.setItem(AUTHOR_KEY, event.target.value);
+                  }}
+                />
+              </label>
+              {inquiries.length === 0 ? (
                 <div className="empty">
                   <h2>No open inquiries</h2>
                   <p>When someone texts YES, they show up here for {info.short} until they are booked.</p>
@@ -542,7 +560,9 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
                       ) : (
                         inquiry.notes.map((note) => (
                           <p key={note.id} className="inquiry-note">
-                            <strong>{note.author}</strong> · {formatPrettyDateTime(note.at)}
+                            <strong>
+                              {note.author} · {formatPrettyDateTime(note.at)}
+                            </strong>
                             <span>{note.text}</span>
                           </p>
                         ))
@@ -605,7 +625,8 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
                     </div>
                   </article>
                 ))
-              )
+              )}
+              </>
             ) : grouped.length === 0 ? (
               <div className="empty">
                 <h2>{tab === "today" ? "No phone interviews today" : "No phone interviews this week"}</h2>
@@ -648,7 +669,9 @@ export function PhoneInterviewsView({ office }: { office: OfficeId }) {
                         <div className="inquiry-notes">
                           {booking.noteThread.map((note) => (
                             <p key={note.id} className="inquiry-note">
-                              <strong>{note.author}</strong> · {formatPrettyDateTime(note.at)}
+                              <strong>
+                                {note.author} · {formatPrettyDateTime(note.at)}
+                              </strong>
                               <span>{note.text}</span>
                             </p>
                           ))}

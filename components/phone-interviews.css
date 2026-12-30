@@ -48,6 +48,7 @@
   border-radius: 12px;
   padding: 8px 12px;
 }
+.inquiry-author { max-width: 240px; }
 .phone-range .btn.is-active {
   background: var(--express);
   color: white;
@@ -146,4 +147,6 @@
   .phone-settings-grid { grid-template-columns: 1fr; }
   .phone-actions { flex-direction: column; }
   .phone-actions .btn { flex: 1 1 auto; width: 100%; }
+  .inquiry-note-form .btn { width: 100%; }
+  .inquiry-author { max-width: none; }
 }
