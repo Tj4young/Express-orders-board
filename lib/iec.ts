@@ -458,7 +458,7 @@ export function matchesSearch(candidate: IecCandidate, query: string): boolean {
   const digits = needle.replace(/\D/g, "");
   const haystack = `${candidate.firstName} ${candidate.lastName} ${candidate.phone} ${formatUsPhone(candidate.phone)}`.toLowerCase();
   if (haystack.includes(needle)) return true;
-  if (digits && candidate.phone.replace(/\D/g, "").includes(digits)) return true;
+  if (!/[a-z]/i.test(needle) && digits && candidate.phone.replace(/\D/g, "").includes(digits)) return true;
   return false;
 }
 

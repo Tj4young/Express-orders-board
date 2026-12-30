@@ -14,7 +14,7 @@ import {
   resultLabel,
   sessionTitle,
 } from "./iecInterviews";
-import { paginateCandidates, parseListFilters } from "./iec";
+import { matchesSearch, paginateCandidates, parseListFilters } from "./iec";
 import { personSubmitReady } from "./personIdentity";
 import { previewAssistantPipelineImport } from "./iecImport";
 
@@ -123,6 +123,14 @@ test("upcoming classes keep today and future dates, grouped soonest first, and h
   assert.equal(upcomingPage.candidates.some((row) => row.firstName === "Past"), false);
   assert.deepEqual(parseListFilters(new URLSearchParams("window=upcoming")).window, "upcoming");
   assert.deepEqual(parseListFilters(new URLSearchParams("window=history")).window, "history");
+});
+
+test("name search does not treat leftover digits as a phone match", () => {
+  const person = candidate({ firstName: "Andrea", lastName: "Speed", phone: "4805550144" });
+  assert.equal(matchesSearch(person, "Andrea"), true);
+  assert.equal(matchesSearch(person, "480555"), true);
+  assert.equal(matchesSearch(person, "(480) 555-0144"), true);
+  assert.equal(matchesSearch(person, "Zzzz1"), false);
 });
 
 test("spreadsheet rows missing a first name or valid phone go to needs fixing", () => {
