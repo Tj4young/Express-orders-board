@@ -6,12 +6,14 @@ import { formatUsPhone } from "@/lib/iec";
 import { OFFICES } from "@/lib/offices";
 import { formatPrettyDate, formatPrettyDateTime } from "@/lib/time";
 import type { OfficeId } from "@/lib/types";
+import { canSendZipApplicantToIec, zipInquiriesHref } from "@/lib/zipApplicants";
 import { ZIP_STATUS_LABELS, type ZipApplicantView } from "@/lib/zipTypes";
 
 import { useBoard } from "./BoardProvider";
 import "./zip-applicants.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
+const AUTHOR_KEY = "express-scheduler-note-author";
 
 async function zipFetch(path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
@@ -94,12 +96,14 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
     }
   }
 
-  async function act(id: string, action: "move_to_pipeline" | "not_a_fit") {
+  async function act(id: string, action: "move_to_inquiries" | "send_to_iec" | "not_a_fit") {
     setPendingId(id);
     try {
+      const movedBy =
+        typeof window === "undefined" ? "" : (window.localStorage.getItem(AUTHOR_KEY) ?? "").trim();
       await zipFetch(`/api/zip/applicants/${id}`, {
         method: "POST",
-        body: JSON.stringify({ office, action }),
+        body: JSON.stringify({ office, action, ...(movedBy ? { movedBy } : {}) }),
       });
       await pull();
     } catch (reason) {
@@ -211,17 +215,39 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
             <p className="zip-meta">
               Applied {formatPrettyDate(applicant.appliedAt.slice(0, 10))} · Pulled {formatPrettyDateTime(applicant.pulledAt)}
             </p>
+            {applicant.status === "moved_to_inquiries" && (
+              <p className="zip-meta">
+                <a
+                  className="zip-profile"
+                  href={zipInquiriesHref(office)}
+                  data-testid="zip-inquiries-link"
+                >
+                  Open Interviews · Inquiries
+                </a>
+              </p>
+            )}
             {applicant.status === "new" && (
               <div className="zip-actions">
                 <button
                   className="btn btn-primary"
                   type="button"
-                  data-testid="zip-move-pipeline"
+                  data-testid="zip-move-inquiries"
                   disabled={pendingId === applicant.id}
-                  onClick={() => void act(applicant.id, "move_to_pipeline")}
+                  onClick={() => void act(applicant.id, "move_to_inquiries")}
                 >
-                  Move to pipeline
+                  Move to Inquiries
                 </button>
+                {canSendZipApplicantToIec(office, applicant.jobTitle) && (
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    data-testid="zip-send-iec"
+                    disabled={pendingId === applicant.id}
+                    onClick={() => void act(applicant.id, "send_to_iec")}
+                  >
+                    Send to IEC
+                  </button>
+                )}
                 <button
                   className="btn btn-ghost"
                   type="button"
