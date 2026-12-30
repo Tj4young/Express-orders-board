@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const mode = textingMode();
-    const testPhone = process.env.IEC_TEST_PHONE?.trim() ?? "";
+    const testPhone = process.env.TEST_PHONE?.trim() || process.env.IEC_TEST_PHONE?.trim() || "";
     return ok({
       mode,
       testPhone: mode === "test" ? testPhone : "",

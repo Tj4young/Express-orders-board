@@ -14,6 +14,7 @@ import type { OfficeId, Order } from "@/lib/types";
 
 import { useBoard } from "./BoardProvider";
 import { Filters } from "./Filters";
+import { MatchesPanel } from "./MatchesPanel";
 import { OpenOrdersDrawer } from "./OpenOrdersDrawer";
 import { OrderCard } from "./OrderCard";
 import { SavedJobs } from "./SavedJobs";
@@ -46,6 +47,8 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
   const [sort, setSort] = useState<SortKey>("oldest");
   const [ghosts, setGhosts] = useState<Order[]>([]);
   const [focus, setFocus] = useState<{ id: string; tick: number } | null>(null);
+  const [matchCounts, setMatchCounts] = useState<Record<string, number>>({});
+  const [matchOrder, setMatchOrder] = useState<Order | null>(null);
   const prevIds = useRef<string[] | null>(null);
 
   const today = now ? formatPhoenixISODate(now) : null;
@@ -92,6 +95,29 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
     }
     prevIds.current = ids;
   }, [filteredKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function pullCounts() {
+      try {
+        const response = await fetch("/api/matches/counts", { cache: "no-store" });
+        const body = (await response.json().catch(() => ({}))) as { counts?: Record<string, number> };
+        if (!cancelled && response.ok && body.counts) setMatchCounts(body.counts);
+      } catch {
+        /* Counts stay as they were until the next check. */
+      }
+    }
+    void pullCounts();
+    const timer = window.setInterval(() => void pullCounts(), 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!unlocked) setMatchOrder(null);
+  }, [unlocked]);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("focus");
@@ -284,11 +310,13 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
                 exiting={ghosts.some((ghost) => ghost.id === order.id)}
                 pending={pendingId === order.id}
                 targeted={focus?.id === order.id}
+                matchCount={matchCounts[order.id] ?? 0}
                 onFill={() => openPlace(order)}
                 onUndo={() => void undoFill(order.id)}
                 onEdit={() => openOrder(order, order.office)}
                 onDelete={() => void deleteOrder(order.id)}
                 onCompetitor={() => void markCompetitorFilled(order.id)}
+                onMatches={() => setMatchOrder(order)}
               />
             ))}
           </div>
@@ -308,6 +336,7 @@ export function OfficeBoard({ office }: { office: OfficeId }) {
         )}
         <footer className="site-footer">Express Employment Professionals · Tempe & Mesa, Arizona · Scores use Arizona time, Monday through Sunday.</footer>
       </main>
+      {matchOrder && unlocked && <MatchesPanel order={matchOrder} open onClose={() => setMatchOrder(null)} />}
     </div>
   );
 }

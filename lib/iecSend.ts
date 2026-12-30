@@ -18,6 +18,8 @@ import {
 import type { IecCandidate, IecMessageKey } from "./iecTypes";
 import { createWhippyClient, resolveWhippyFromPhone } from "./whippy";
 import { getRepository } from "./store";
+import { getMatchesRepository } from "./matchesStore";
+import { isStopReply } from "./matches";
 
 async function recruiterName(candidate: IecCandidate): Promise<string> {
   const board = await getRepository().read();
@@ -39,6 +41,10 @@ export async function sendCandidateMessage(
   options: { resend?: boolean; ignoreQuietHours?: boolean; automated?: boolean; yesTriggered?: boolean; now?: Date } = {},
 ): Promise<IecCandidate> {
   if (!textingEnabled()) throw new BoardError("IEC texting is off. Set IEC_TEXTING_ENABLED=true to send.", 409);
+  if (await getMatchesRepository().isDoNotText(candidate.phone)) {
+    if (options.automated === false) throw new BoardError("That candidate asked not to be texted.", 409);
+    return candidate;
+  }
   if (IEC_MANUAL_MESSAGE_KEYS.includes(message) && options.automated) return candidate;
   assertManualAllowed(candidate, message);
   const current = candidate.messages[message];
@@ -117,12 +123,20 @@ export async function runIecCron(now = new Date()): Promise<{ sent: number; queu
 }
 
 export async function handleInboundReply(fromPhone: string, text: string): Promise<IecCandidate | null> {
+  const matches = getMatchesRepository();
+  if (isStopReply(text)) {
+    await matches.markDoNotText(fromPhone, text);
+  }
   const repo = getIecRepository();
   const state = await repo.read();
   const digits = fromPhone.replace(/\D/g, "");
   const candidate = state.candidates.find((item) => item.phone.replace(/\D/g, "").endsWith(digits.slice(-10)));
-  if (!candidate) return null;
-  const intent = parseReplyIntent(text);
-  const stage = nextPendingReplyStage(candidate);
-  return repo.applyReply(candidate.phone, text, intent, stage);
+  let updated: IecCandidate | null = null;
+  if (candidate) {
+    const intent = parseReplyIntent(text);
+    const stage = nextPendingReplyStage(candidate);
+    updated = await repo.applyReply(candidate.phone, text, intent, stage);
+  }
+  await matches.applyReply(fromPhone, text);
+  return updated;
 }

@@ -6,12 +6,17 @@ export type TextingMode = "off" | "test" | "live";
 export const AUTO_SEND_GAP_MS = 4 * 60 * 60 * 1000;
 
 export function textingEnabled(): boolean {
+  const mode = process.env.TEXTING_MODE?.trim().toLowerCase() ?? "";
+  if (mode === "off") return false;
+  if (mode === "test" || mode === "live") return true;
   return process.env.IEC_TEXTING_ENABLED?.trim().toLowerCase() === "true";
 }
 
 export function textingMode(): TextingMode {
+  const mode = process.env.TEXTING_MODE?.trim().toLowerCase() ?? "";
+  if (mode === "off" || mode === "test" || mode === "live") return mode;
   if (!textingEnabled()) return "off";
-  if (process.env.IEC_TEST_PHONE?.trim()) return "test";
+  if (process.env.TEST_PHONE?.trim() || process.env.IEC_TEST_PHONE?.trim()) return "test";
   return "live";
 }
 
@@ -46,8 +51,8 @@ export function parseReplyIntent(text: string): "yes" | "no" | "other" {
 }
 
 export function destinationPhone(candidatePhone: string, candidateName: string): { to: string; prefix: string } {
-  const test = process.env.IEC_TEST_PHONE?.trim() ?? "";
-  if (!test) return { to: candidatePhone, prefix: "" };
+  const test = process.env.TEST_PHONE?.trim() || process.env.IEC_TEST_PHONE?.trim() || "";
+  if (!test || textingMode() !== "test") return { to: candidatePhone, prefix: "" };
   return { to: test, prefix: `[TEST for ${candidateName}] ` };
 }
 
