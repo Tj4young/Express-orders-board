@@ -87,6 +87,36 @@ test("quiet hours and 24h dedupe helpers", () => {
   assert.equal(textedWithinDay("2026-12-29T16:00:00.000Z", new Date("2026-12-31T16:00:00.000Z")), false);
 });
 
+test("import rejects rows missing a first name or valid phone in dryRun and real runs", async () => {
+  resetAll();
+  const csv = readFileSync(path.join(process.cwd(), "fixtures", "sample-pipeline-invalid.csv"), "utf8");
+  const dry = await IMPORT(
+    new Request("http://local/api/iec/import", {
+      method: "POST",
+      headers: { ...passcode, "content-type": "application/json" },
+      body: JSON.stringify({ kind: "pipeline", dryRun: true, csv }),
+    }),
+  );
+  const dryBody = (await dry.json()) as { added: number; errors: Array<{ row: number; error: string }>; needsFixing: unknown[] };
+  assert.equal(dry.status, 200);
+  assert.equal(dryBody.added, 0);
+  assert.equal(dryBody.errors.length, 3);
+  assert.equal(dryBody.needsFixing.length, 3);
+
+  const real = await IMPORT(
+    new Request("http://local/api/iec/import", {
+      method: "POST",
+      headers: { ...passcode, "content-type": "application/json" },
+      body: JSON.stringify({ kind: "candidates", dryRun: false, csv }),
+    }),
+  );
+  const realBody = (await real.json()) as { added: number; errors: unknown[] };
+  assert.equal(real.status, 200);
+  assert.equal(realBody.added, 0);
+  assert.equal(realBody.errors.length, 3);
+  assert.equal((await getIecRepository().read()).candidates.length, 0);
+});
+
 test("import never sends texts and marks imported candidates doNotAutoText", async () => {
   resetAll();
   let sends = 0;

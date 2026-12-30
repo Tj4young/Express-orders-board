@@ -273,7 +273,7 @@ export function assistantTools(iecAvailable: boolean): ToolDefinition[] {
         description: "Propose adding an IEC candidate. Does not save until staff confirm. Does not send texts.",
         parameters: {
           type: "object",
-          required: ["firstName", "lastName", "phone", "office", "recruiter"],
+          required: ["firstName", "phone", "office", "recruiter"],
           properties: {
             firstName: { type: "string" },
             lastName: { type: "string" },
@@ -861,9 +861,12 @@ export async function proposeWrite(
       },
       state.recruiters,
     );
+    const { getIecRepository } = await import("../iecStore");
+    const { priorForPerson } = await import("../iecPrior");
+    const prior = priorForPerson((await getIecRepository().read()).candidates, body);
     return pending(
       name,
-      { ...body },
+      { ...body, priorSubmit: Boolean(prior) },
       "Add IEC candidate",
       `Add ${body.firstName} ${body.lastName} to the IEC list.`,
       [
@@ -875,8 +878,10 @@ export async function proposeWrite(
         body.iecInterviewDate
           ? `IEC interview: ${body.iecInterviewDate} ${body.iecInterviewTime ?? ""}`.trim()
           : "IEC interview: not set",
+        prior ? `previously submitted: 1` : "",
+        prior ? prior.message : "",
         "This does not send a text.",
-      ],
+      ].filter(Boolean),
       runtime.now,
     );
   }
@@ -927,13 +932,15 @@ export async function proposeWrite(
     const preview = await runtime.iec.previewPipelineImport(rows);
     return pending(
       name,
-      { rows },
+      { rows, priorSubmit: preview.previouslySubmitted.length > 0 },
       "Import pipeline spreadsheet",
       `Add ${preview.adds.length} people to the IEC pipeline.`,
       [
         `Adds: ${preview.adds.length}`,
         `Duplicates skipped: ${preview.duplicates.length}`,
-        `Bad rows: ${preview.bad.length}`,
+        `Needs fixing: ${preview.needsFixing.length}`,
+        `previously submitted: ${preview.previouslySubmitted.length}`,
+        ...preview.needsFixing.slice(0, 8).map((row) => `Needs fixing, row ${row.row}: ${row.error}`),
         ...preview.adds.slice(0, 8).map((row) => `Add ${row.firstName} ${row.lastName} ${row.phone}`.trim()),
         "Import never sends a text.",
       ],

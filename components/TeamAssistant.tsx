@@ -58,6 +58,7 @@ export function TeamAssistant() {
   const [error, setError] = useState("");
   const [configured, setConfigured] = useState(true);
   const [demo, setDemo] = useState(false);
+  const [priorAck, setPriorAck] = useState<Record<string, boolean>>({});
   const logRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const primed = useRef(false);
@@ -226,7 +227,12 @@ export function TeamAssistant() {
     }
   }
 
-  async function decide(itemId: string, confirmation: Confirmation, decision: "confirm" | "cancel") {
+  async function decide(
+    itemId: string,
+    confirmation: Confirmation,
+    decision: "confirm" | "cancel",
+    acknowledgePriorSubmit = false,
+  ) {
     if (decision === "confirm" && !unlocked) {
       openUnlock();
       setError("Unlock with the team passcode, then tap Confirm.");
@@ -241,7 +247,7 @@ export function TeamAssistant() {
       const response = await fetch("/api/assistant/confirm", {
         method: "POST",
         headers,
-        body: JSON.stringify({ token: confirmation.token, decision }),
+        body: JSON.stringify({ token: confirmation.token, decision, acknowledgePriorSubmit }),
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       if (response.status === 401) {
@@ -329,13 +335,32 @@ export function TeamAssistant() {
                       {item.status === "pending" ? (
                         <>
                           {!unlocked && <p className="assistant-lock">Unlock with the team passcode before confirming.</p>}
+                          {item.confirmation.details.some((line) => line.startsWith("previously submitted:") && !line.endsWith(": 0")) && (
+                            <label className="assistant-lock">
+                              <input
+                                type="checkbox"
+                                data-testid="assistant-prior-ack"
+                                checked={priorAck[item.id] === true}
+                                onChange={(event) =>
+                                  setPriorAck((current) => ({ ...current, [item.id]: event.target.checked }))
+                                }
+                              />{" "}
+                              Submit anyway
+                            </label>
+                          )}
                           <div className="assistant-card-actions">
                             <button
                               className="btn btn-primary"
                               type="button"
                               data-testid="assistant-confirm"
-                              disabled={busy}
-                              onClick={() => void decide(item.id, item.confirmation, "confirm")}
+                              disabled={
+                                busy ||
+                                (item.confirmation.details.some(
+                                  (line) => line.startsWith("previously submitted:") && !line.endsWith(": 0"),
+                                ) &&
+                                  priorAck[item.id] !== true)
+                              }
+                              onClick={() => void decide(item.id, item.confirmation, "confirm", priorAck[item.id] === true)}
                             >
                               Confirm
                             </button>

@@ -102,11 +102,17 @@ export async function loadIecAdapter(): Promise<IecAdapter | null> {
     async previewPipelineImport(rows) {
       const pipeline = await getPipelineRepository().read();
       const candidates = await getIecRepository().read();
-      return previewAssistantPipelineImport(
+      const preview = previewAssistantPipelineImport(
         rows,
         new Set(pipeline.people.map((person) => person.phone)),
         new Set(candidates.candidates.map((candidate) => candidate.phone)),
       );
+      const { priorForPerson } = await import("../iecPrior");
+      const previouslySubmitted = preview.adds.flatMap((row) => {
+        const prior = priorForPerson(candidates.candidates, row);
+        return prior ? [{ ...row, prior: prior.message }] : [];
+      });
+      return { ...preview, previouslySubmitted };
     },
     async importPipelineRows(rows) {
       const pipeline = await getPipelineRepository().read();
@@ -133,7 +139,7 @@ export async function loadIecAdapter(): Promise<IecAdapter | null> {
         );
         added += 1;
       }
-      return { added, skipped: preview.duplicates.length + preview.bad.length };
+      return { added, skipped: preview.duplicates.length + preview.needsFixing.length };
     },
   };
 }

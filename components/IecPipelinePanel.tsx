@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { formatUsPhone } from "@/lib/iec";
+import { personSubmitErrors, personSubmitReady } from "@/lib/personIdentity";
+import type { PriorSummary } from "@/lib/iecPrior";
 import type { PipelinePerson, PipelineTab } from "@/lib/iecPipelineTypes";
 
 import { IecBulkTextDialog } from "./IecBulkTextDialog";
+import { IecPriorBadge, IecPriorFlag } from "./IecPriorFlag";
 import "./iec-pipeline.css";
+import "./iec-interviews.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
 
@@ -25,7 +29,8 @@ async function pipelineFetch(path: string, init?: RequestInit) {
   const response = await fetch(path, { ...init, headers, cache: "no-store" });
   const body = (await response.json().catch(() => ({}))) as {
     error?: string;
-    people?: PipelinePerson[];
+    people?: Array<PipelinePerson & { prior?: PriorSummary | null }>;
+    prior?: PriorSummary | null;
     counts?: Record<PipelineTab, number>;
     count?: number;
     skipped?: number;
@@ -46,7 +51,9 @@ export function IecPipelinePanel({
 }) {
   const [tab, setTab] = useState<PipelineTab>("active");
   const [query, setQuery] = useState("");
-  const [people, setPeople] = useState<PipelinePerson[]>([]);
+  const [people, setPeople] = useState<Array<PipelinePerson & { prior?: PriorSummary | null }>>([]);
+  const [prior, setPrior] = useState<PriorSummary | null>(null);
+  const [ackPrior, setAckPrior] = useState(false);
   const [counts, setCounts] = useState<Record<PipelineTab, number>>({
     active: 0,
     interested: 0,
@@ -57,6 +64,30 @@ export function IecPipelinePanel({
   const [texting, setTexting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ firstName: "", lastName: "", phone: "", email: "", positionInterest: "", notes: "" });
+  const identity = personSubmitErrors(form.firstName, form.phone);
+  const canSubmit = personSubmitReady(form.firstName, form.phone);
+
+  useEffect(() => {
+    if (!adding || !canSubmit) {
+      setPrior(null);
+      return;
+    }
+    const params = new URLSearchParams({
+      firstName: form.firstName,
+      lastName: form.lastName,
+      phone: form.phone,
+    });
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/iec/prior?${params.toString()}`, { cache: "no-store" })
+        .then((response) => response.json())
+        .then((body: { prior?: PriorSummary | null }) => {
+          setPrior(body.prior ?? null);
+          setAckPrior(false);
+        })
+        .catch(() => setPrior(null));
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [adding, canSubmit, form.firstName, form.lastName, form.phone]);
 
   const pull = useCallback(async () => {
     try {
@@ -123,7 +154,18 @@ export function IecPipelinePanel({
           className="iec-pipeline-card"
           onSubmit={(event) => {
             event.preventDefault();
-            void pipelineFetch("/api/iec/pipeline", { method: "POST", body: JSON.stringify({ ...form, office: "mesa", source: "staff" }) })
+            if (!canSubmit) {
+              setError(identity.firstName || identity.phone || "Enter a first name and a valid phone.");
+              return;
+            }
+            if (prior && !ackPrior) {
+              setError("Acknowledge the prior IEC submission before saving.");
+              return;
+            }
+            void pipelineFetch("/api/iec/pipeline", {
+              method: "POST",
+              body: JSON.stringify({ ...form, office: "mesa", source: "staff", acknowledgePriorSubmit: Boolean(prior && ackPrior) }),
+            })
               .then(() => {
                 setForm({ firstName: "", lastName: "", phone: "", email: "", positionInterest: "", notes: "" });
                 setAdding(false);
@@ -135,15 +177,28 @@ export function IecPipelinePanel({
           <div className="form-grid">
             <label className="field">
               First name
-              <input value={form.firstName} onChange={(event) => setForm({ ...form, firstName: event.target.value })} required />
+              <input
+                value={form.firstName}
+                onChange={(event) => setForm({ ...form, firstName: event.target.value })}
+                required
+                data-testid="iec-pipeline-first-name"
+              />
+              {identity.firstName && <span className="iec-field-error">{identity.firstName}</span>}
             </label>
             <label className="field">
-              Last name
+              Last name (optional)
               <input value={form.lastName} onChange={(event) => setForm({ ...form, lastName: event.target.value })} />
             </label>
             <label className="field">
               Phone
-              <input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} required />
+              <input
+                value={form.phone}
+                onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                required
+                data-testid="iec-pipeline-phone"
+              />
+              {identity.phone && form.phone !== "" && <span className="iec-field-error">{identity.phone}</span>}
+              {!form.phone.trim() && <span className="iec-field-error">Enter a mobile phone number.</span>}
             </label>
             <label className="field">
               Email
@@ -158,7 +213,8 @@ export function IecPipelinePanel({
               <textarea rows={2} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
             </label>
           </div>
-          <button className="btn btn-primary" type="submit">
+          {prior && <IecPriorFlag prior={prior} acknowledged={ackPrior} onAcknowledge={setAckPrior} />}
+          <button className="btn btn-primary" type="submit" disabled={!canSubmit || Boolean(prior && !ackPrior)} data-testid="iec-pipeline-submit">
             Save to pipeline
           </button>
         </form>
@@ -177,6 +233,7 @@ export function IecPipelinePanel({
             <header>
               <strong>
                 {person.firstName} {person.lastName}
+                <IecPriorBadge prior={person.prior} />
               </strong>
               <span className="iec-chip">{person.status.replace("_", " ")}</span>
             </header>

@@ -103,6 +103,8 @@ export type IecAdapter = {
     adds: Array<Record<string, string>>;
     duplicates: Array<Record<string, string>>;
     bad: Array<{ row: number; error: string }>;
+    needsFixing: Array<{ row: number; error: string }>;
+    previouslySubmitted: Array<Record<string, string>>;
   }>;
   importPipelineRows?: (rows: Record<string, string>[]) => Promise<{ added: number; skipped: number }>;
 };

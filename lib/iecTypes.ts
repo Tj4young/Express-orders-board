@@ -95,6 +95,8 @@ export type IecCandidate = {
   /** When true, cron, event sends, and reply handlers never auto-text. Staff can still tap Send now. */
   doNotAutoText: boolean;
   doNotText: boolean;
+  priorSubmitAcknowledgedAt: string | null;
+  priorSubmitSummary: string;
 };
 
 export type IecInfo = {

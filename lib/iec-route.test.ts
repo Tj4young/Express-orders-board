@@ -49,6 +49,41 @@ test("IEC API rejects a Wednesday interview and round-trips create, list, patch,
   );
   assert.equal(denied.status, 401);
 
+  const missingPhone = await POST(
+    new Request("http://local/api/iec/candidates", {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify(candidateBody({ phone: "555-0101" })),
+    }),
+  );
+  assert.equal(missingPhone.status, 400);
+
+  const priorSeed = await POST(
+    new Request("http://local/api/iec/candidates", {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify(candidateBody({ firstName: "Morgan", lastName: "Prior", phone: "4805550166" })),
+    }),
+  );
+  assert.equal(priorSeed.status, 201);
+  const blocked = await POST(
+    new Request("http://local/api/iec/candidates", {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify(candidateBody({ firstName: "Morgan", lastName: "Prior", phone: "4805550166" })),
+    }),
+  );
+  assert.equal(blocked.status, 409);
+
+  const noLastName = await POST(
+    new Request("http://local/api/iec/candidates", {
+      method: "POST",
+      headers: passcode,
+      body: JSON.stringify(candidateBody({ lastName: "", phone: "4805550191" })),
+    }),
+  );
+  assert.equal(noLastName.status, 201);
+
   const wednesday = await POST(
     new Request("http://local/api/iec/candidates", {
       method: "POST",
@@ -78,8 +113,7 @@ test("IEC API rejects a Wednesday interview and round-trips create, list, patch,
   const listed = await GET(new Request("http://local/api/iec/candidates?office=mesa&iecDate=2027-01-01&stage=iec_scheduled"));
   const listedBody = (await listed.json()) as { candidates: { id: string }[] };
   assert.equal(listed.status, 200);
-  assert.equal(listedBody.candidates.length, 1);
-  assert.equal(listedBody.candidates[0]?.id, id);
+  assert.equal(listedBody.candidates.some((candidate) => candidate.id === id), true);
 
   const patched = await PATCH_CANDIDATE(
     new Request(`http://local/api/iec/candidates/${id}`, {
@@ -112,7 +146,7 @@ test("IEC API rejects a Wednesday interview and round-trips create, list, patch,
 
   const startStage = await GET(new Request("http://local/api/iec/candidates?stage=start_confirmed"));
   const startBody = (await startStage.json()) as { candidates: { id: string }[] };
-  assert.equal(startBody.candidates[0]?.id, id);
+  assert.equal(startBody.candidates.some((candidate) => candidate.id === id), true);
 
   const message = await PATCH_MESSAGE(
     new Request(`http://local/api/iec/candidates/${id}/messages`, {
@@ -135,6 +169,7 @@ test("IEC API rejects a Wednesday interview and round-trips create, list, patch,
   const againBody = (await again.json()) as {
     candidates: { id: string; messages: { startReminder: { status: string } } }[];
   };
-  assert.equal(againBody.candidates[0]?.id, id);
-  assert.equal(againBody.candidates[0]?.messages.startReminder.status, "sent");
+  const saved = againBody.candidates.find((candidate) => candidate.id === id);
+  assert.equal(saved?.id, id);
+  assert.equal(saved?.messages.startReminder.status, "sent");
 });

@@ -300,7 +300,7 @@ export function parseCandidateInput(
   const expressContact = text(raw.expressContact, "Express contact", 80, false) || recruiter.name;
   return {
     firstName: text(raw.firstName, "First name", 40, true),
-    lastName: text(raw.lastName, "Last name", 40, options.allowBlankLastName !== true),
+    lastName: text(raw.lastName, "Last name", 40, false),
     phone: normalizeUsPhone(raw.phone),
     email: parseEmail(raw.email),
     office: parseOffice(raw.office),
@@ -390,7 +390,6 @@ export function parseCandidatePatch(body: unknown, recruiters: Recruiter[], curr
   };
   const input = parseCandidateInput(merged, recruiters, {
     skipInterviewDayCheck: current.source === "import" || current.doNotAutoText,
-    allowBlankLastName: current.source === "import",
   });
   const patch: IecCandidatePatch = { ...input };
   if (raw.confirmationStatus !== undefined) {
@@ -493,6 +492,8 @@ export function createCandidate(
     source: "staff",
     doNotAutoText: false,
     doNotText: false,
+    priorSubmitAcknowledgedAt: null,
+    priorSubmitSummary: "",
   };
   return {
     candidate,
@@ -770,6 +771,8 @@ export function normalizeIecState(raw: unknown): IecPipelineState {
           source: SOURCES.includes(row.source as IecCandidateSource) ? (row.source as IecCandidateSource) : "staff",
           doNotAutoText: row.doNotAutoText === true,
           doNotText: row.doNotText === true,
+          priorSubmitAcknowledgedAt: typeof row.priorSubmitAcknowledgedAt === "string" ? row.priorSubmitAcknowledgedAt : null,
+          priorSubmitSummary: typeof row.priorSubmitSummary === "string" ? row.priorSubmitSummary : "",
         } satisfies IecCandidate,
       ];
     }),

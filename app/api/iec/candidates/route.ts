@@ -1,4 +1,5 @@
 import { paginateCandidates, parseListFilters, todayPhoenix } from "@/lib/iec";
+import { attachPriorSummaries } from "@/lib/iecPrior";
 import { sendDueEventMessages } from "@/lib/iecSend";
 import { getIecRepository } from "@/lib/iecStore";
 import { fail, ok, readJson, requireEditor } from "@/lib/http";
@@ -14,13 +15,16 @@ export async function GET(request: Request) {
     const paginate = search.has("page") || search.has("window") || search.has("pageSize") || search.has("q");
     if (!paginate) {
       return ok({
-        candidates: await repo.list(filters),
+        candidates: attachPriorSummaries(await repo.list(filters), state.candidates),
         updatedAt: state.updatedAt,
       });
     }
     const page = paginateCandidates(state.candidates, { ...filters, window: filters.window ?? "recent" }, todayPhoenix());
     return ok({
       ...page,
+      candidates: attachPriorSummaries(page.candidates, state.candidates),
+      statsCandidates: page.statsCandidates,
+      upcoming: attachPriorSummaries(page.upcoming, state.candidates),
       updatedAt: state.updatedAt,
     });
   } catch (error) {

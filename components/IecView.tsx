@@ -42,9 +42,16 @@ import type { IecListWindow } from "@/lib/iecTypes";
 import type { PipelinePerson } from "@/lib/iecPipelineTypes";
 
 import { useBoard } from "./BoardProvider";
+import { interviewsCsv } from "@/lib/iecInterviews";
+import type { PriorSummary } from "@/lib/iecPrior";
+import { personSubmitErrors, personSubmitReady } from "@/lib/personIdentity";
+
 import { IecInfoPanel } from "./IecInfoPanel";
+import { IecInterviewsTable } from "./IecInterviewsTable";
+import { IecPriorBadge, IecPriorFlag } from "./IecPriorFlag";
 import { IecPipelinePanel } from "./IecPipelinePanel";
 import { SiteHeader } from "./SiteHeader";
+import "./iec-interviews.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
 
@@ -70,6 +77,7 @@ async function iecFetch(path: string, init?: RequestInit) {
     page?: number;
     pageSize?: number;
     candidate?: IecCandidate;
+    prior?: PriorSummary | null;
     info?: IecInfo;
     mode?: "off" | "test" | "live";
     testPhone?: string;
@@ -132,7 +140,7 @@ function fromCandidate(candidate: IecCandidate): IecCandidateInput {
 export function IecView() {
   const { state, unlocked, openUnlock, lock } = useBoard();
   const recruiters = useMemo(() => state?.recruiters ?? [], [state]);
-  const [candidates, setCandidates] = useState<IecCandidate[]>([]);
+  const [candidates, setCandidates] = useState<Array<IecCandidate & { prior?: PriorSummary | null }>>([]);
   const [statsCandidates, setStatsCandidates] = useState<IecCandidate[]>([]);
   const [upcomingRows, setUpcomingRows] = useState<IecCandidate[]>([]);
   const [total, setTotal] = useState(0);
@@ -146,6 +154,7 @@ export function IecView() {
   const [stage, setStage] = useState<IecStage | "all">("all");
   const [panel, setPanel] = useState<Panel>(null);
   const [tab, setTab] = useState<"tracker" | "pipeline" | "info">("tracker");
+  const [trackerView, setTrackerView] = useState<"interviews" | "cards">("interviews");
   const [info, setInfo] = useState<IecInfo>(DEFAULT_IEC_INFO);
   const [texting, setTexting] = useState<{ mode: "off" | "test" | "live"; testPhone: string; channelConfigured: boolean }>({
     mode: "off",
@@ -405,6 +414,48 @@ export function IecView() {
           </label>
         </div>
 
+        <div className="iec-interviews-toolbar">
+          <button
+            className={`iec-chip${trackerView === "interviews" ? " is-active" : ""}`}
+            type="button"
+            data-testid="iec-view-interviews"
+            onClick={() => setTrackerView("interviews")}
+          >
+            Interviews
+          </button>
+          <button
+            className={`iec-chip${trackerView === "cards" ? " is-active" : ""}`}
+            type="button"
+            data-testid="iec-view-cards"
+            onClick={() => setTrackerView("cards")}
+          >
+            Cards
+          </button>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            data-testid="iec-export-csv"
+            onClick={() => {
+              const params = new URLSearchParams({ window: windowFilter });
+              if (query.trim()) params.set("q", query.trim());
+              if (office !== "all") params.set("office", office);
+              if (stage !== "all") params.set("stage", stage);
+              void iecFetch(`/api/iec/candidates?${params.toString()}`).then((body) => {
+                const csv = interviewsCsv(body.candidates ?? [], (id) => recruiters.find((person) => person.id === id)?.name ?? "");
+                const blob = new Blob([csv], { type: "text/csv" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = "iec-interviews.csv";
+                link.click();
+                URL.revokeObjectURL(url);
+              });
+            }}
+          >
+            Export CSV
+          </button>
+        </div>
+
         <div className="iec-stage-row" role="tablist" aria-label="Filter by stage">
           <button
             className={`iec-chip${stage === "all" ? " is-active" : ""}`}
@@ -438,6 +489,45 @@ export function IecView() {
             <p>{loadError}</p>
           </div>
         ) : (
+          trackerView === "interviews" ? (
+            <>
+              <IecInterviewsTable
+                candidates={candidates}
+                recruiters={recruiters}
+                today={today}
+                unlocked={unlocked}
+                onOpen={(id) => setPanel({ type: "detail", id })}
+                onPatch={async (id, body) => {
+                  if (!unlocked) {
+                    openUnlock();
+                    return;
+                  }
+                  try {
+                    await iecFetch(`/api/iec/candidates/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+                    await pull();
+                  } catch (error) {
+                    await onUnauthorized(error);
+                  }
+                }}
+              />
+              <div className="iec-pager" data-testid="iec-pager">
+                <button className="btn btn-ghost" type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
+                  Previous
+                </button>
+                <span>
+                  Page {page} · {total} matching
+                </span>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  disabled={page * pageSize >= total}
+                  onClick={() => setPage((value) => value + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </>
+          ) : (
           <>
             <section className="iec-upcoming" data-testid="iec-upcoming">
               <div className="section-head">
@@ -519,6 +609,7 @@ export function IecView() {
               </button>
             </div>
           </>
+          )
         )}
           </>
         )}
@@ -703,7 +794,10 @@ function CandidateCard({
           <p className="card-kicker">
             {OFFICES[candidate.office].short} · {recruiterName}
           </p>
-          <h3>{candidateName(candidate)}</h3>
+          <h3>
+            {candidateName(candidate)}
+            <IecPriorBadge prior={(candidate as IecCandidate & { prior?: PriorSummary | null }).prior} />
+          </h3>
           <p className="card-position">{candidate.position}</p>
         </div>
         <span className={`iec-chip iec-chip-${stage}`}>{IEC_STAGE_LABELS[stage]}</span>
@@ -745,6 +839,7 @@ function CandidateForm({
   onCancel,
   onSave,
   showHeading = true,
+  excludeId,
 }: {
   title: string;
   recruiters: Recruiter[];
@@ -752,12 +847,17 @@ function CandidateForm({
   today: string;
   submitLabel: string;
   onCancel: () => void;
-  onSave: (input: IecCandidateInput) => Promise<void>;
+  onSave: (input: IecCandidateInput & { acknowledgePriorSubmit?: boolean }) => Promise<void>;
   showHeading?: boolean;
+  excludeId?: string;
 }) {
   const [form, setForm] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const identity = personSubmitErrors(form.firstName, form.phone);
+  const canSubmit = personSubmitReady(form.firstName, form.phone);
+  const [prior, setPrior] = useState<PriorSummary | null>(null);
+  const [ackPrior, setAckPrior] = useState(false);
   const days = useMemo(() => {
     const upcoming = upcomingIecInterviewDays(today, 16);
     if (form.iecInterviewDate && !upcoming.includes(form.iecInterviewDate) && isIecInterviewDay(form.iecInterviewDate)) {
@@ -778,13 +878,44 @@ function CandidateForm({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  useEffect(() => {
+    if (!canSubmit) {
+      setPrior(null);
+      return;
+    }
+    const params = new URLSearchParams({
+      firstName: form.firstName,
+      lastName: form.lastName,
+      phone: form.phone,
+    });
+    if (excludeId) params.set("excludeId", excludeId);
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/iec/prior?${params.toString()}`, { cache: "no-store" })
+        .then((response) => response.json())
+        .then((body: { prior?: PriorSummary | null }) => {
+          setPrior(body.prior ?? null);
+          setAckPrior(false);
+        })
+        .catch(() => setPrior(null));
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [canSubmit, form.firstName, form.lastName, form.phone, excludeId]);
+
   return (
     <form
       data-testid="iec-candidate-form"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!canSubmit) {
+          setError(identity.firstName || identity.phone || "Enter a first name and a valid phone.");
+          return;
+        }
         if (form.iecInterviewDate && !isIecInterviewDay(form.iecInterviewDate)) {
           setError("IEC only interviews on Tuesday, Thursday, and Friday.");
+          return;
+        }
+        if (prior && !ackPrior) {
+          setError("Acknowledge the prior IEC submission before saving.");
           return;
         }
         setBusy(true);
@@ -795,6 +926,7 @@ function CandidateForm({
           expressInterviewTime: form.expressInterviewTime || null,
           iecInterviewDate: form.iecInterviewDate || null,
           iecInterviewTime: form.iecInterviewTime || null,
+          acknowledgePriorSubmit: Boolean(prior && ackPrior),
         })
           .catch((reason: unknown) => {
             setError(reason instanceof Error ? reason.message : "That didn't save.");
@@ -812,11 +944,17 @@ function CandidateForm({
       <div className="form-grid">
         <label className="field">
           First name
-          <input value={form.firstName} onChange={(event) => set("firstName", event.target.value)} required />
+          <input
+            value={form.firstName}
+            onChange={(event) => set("firstName", event.target.value)}
+            required
+            data-testid="iec-first-name"
+          />
+          {identity.firstName && <span className="iec-field-error">{identity.firstName}</span>}
         </label>
         <label className="field">
-          Last name
-          <input value={form.lastName} onChange={(event) => set("lastName", event.target.value)} required />
+          Last name (optional)
+          <input value={form.lastName} onChange={(event) => set("lastName", event.target.value)} />
         </label>
         <label className="field">
           Mobile phone
@@ -827,7 +965,9 @@ function CandidateForm({
             onChange={(event) => set("phone", event.target.value)}
             placeholder="(480) 555-0101"
             required
+            data-testid="iec-phone"
           />
+          {identity.phone && <span className="iec-field-error">{identity.phone}</span>}
         </label>
         <label className="field">
           Email (optional)
@@ -979,6 +1119,7 @@ function CandidateForm({
           <textarea rows={3} value={form.notes} onChange={(event) => set("notes", event.target.value)} />
         </label>
       </div>
+      {prior && <IecPriorFlag prior={prior} acknowledged={ackPrior} onAcknowledge={setAckPrior} />}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -988,7 +1129,7 @@ function CandidateForm({
         <button className="btn btn-ghost" type="button" onClick={onCancel}>
           Cancel
         </button>
-        <button className="btn btn-primary" type="submit" disabled={busy}>
+        <button className="btn btn-primary" type="submit" disabled={busy || !canSubmit || Boolean(prior && !ackPrior)} data-testid="iec-candidate-submit">
           {busy ? "Saving…" : submitLabel}
         </button>
       </div>
@@ -1070,6 +1211,7 @@ function CandidateDetail({
         initial={fromCandidate(candidate)}
         today={today}
         submitLabel="Save candidate"
+        excludeId={candidate.id}
         onCancel={onClose}
         onSave={async (input) => {
           if (!unlocked) {

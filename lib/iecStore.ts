@@ -5,6 +5,7 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from "fs/promises"
 import path from "path";
 
 import { BoardError } from "./board";
+import { findPriorSubmissions } from "./iecPrior";
 import {
   applyInboundReply,
   createCandidate,
@@ -213,7 +214,32 @@ function repository(
     list: async (filters = {}) => filterCandidates((await read()).candidates, filters),
     create: async (body) => {
       const people = await recruiters();
-      return locked((state, now) => createCandidate(state, parseCandidateInput(body, people), now));
+      return locked((state, now) => {
+        const input = parseCandidateInput(body, people);
+        const created = createCandidate(state, input, now);
+        const raw = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+        const prior = findPriorSubmissions(state.candidates, input);
+        if (prior && raw.acknowledgePriorSubmit !== true) {
+          throw new BoardError(`${prior.message}. Check Submit anyway to continue.`, 409);
+        }
+        if (!prior) return created;
+        const candidate = {
+          ...created.candidate,
+          priorSubmitAcknowledgedAt: now.now.toISOString(),
+          priorSubmitSummary: prior.message,
+          activity: [
+            ...created.candidate.activity,
+            { id: now.id(), at: now.now.toISOString(), summary: `Acknowledged prior IEC submission. ${prior.message}` },
+          ],
+        };
+        return {
+          candidate,
+          state: {
+            ...created.state,
+            candidates: created.state.candidates.map((item) => (item.id === candidate.id ? candidate : item)),
+          },
+        };
+      });
     },
     update: async (id, body) => {
       const people = await recruiters();

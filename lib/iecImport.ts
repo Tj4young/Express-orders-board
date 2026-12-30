@@ -34,6 +34,7 @@ export type ImportResult = {
   skipped: number;
   errors: ImportRowError[];
   preview: Array<Record<string, string>>;
+  needsFixing: ImportRowError[];
 };
 
 const STAGE_MAP: Record<string, { stage: IecStage; confirmation: IecConfirmationStatus; outcome: IecOutcome }> = {
@@ -152,6 +153,7 @@ export function importCandidates(
   rows.forEach((row, index) => {
     const rowNumber = index + 2;
     try {
+      if (!String(row.first_name ?? "").trim()) throw new BoardError("Enter a first name.");
       if (!row.phone) throw new BoardError("Enter a mobile phone number.");
       const phone = normalizeUsPhone(row.phone);
       const existing = next.candidates.find((candidate) => candidate.phone === phone);
@@ -244,7 +246,7 @@ export function importCandidates(
   void emptyMessages;
   return {
     state: next,
-    result: { kind: "candidates", dryRun, added, updated, skipped, errors, preview: preview.slice(0, 25) },
+    result: { kind: "candidates", dryRun, added, updated, skipped, errors, needsFixing: errors, preview: preview.slice(0, 25) },
   };
 }
 
@@ -307,7 +309,7 @@ export function importPipelineRows(
   });
   return {
     state: next,
-    result: { kind: "pipeline", dryRun, added, updated, skipped, errors, preview: preview.slice(0, 25) },
+    result: { kind: "pipeline", dryRun, added, updated, skipped, errors, needsFixing: errors, preview: preview.slice(0, 25) },
   };
 }
 
@@ -319,6 +321,7 @@ export function previewAssistantPipelineImport(
   adds: Array<Record<string, string>>;
   duplicates: Array<Record<string, string>>;
   bad: ImportRowError[];
+  needsFixing: ImportRowError[];
 } {
   const adds: Array<Record<string, string>> = [];
   const duplicates: Array<Record<string, string>> = [];
@@ -343,15 +346,16 @@ export function previewAssistantPipelineImport(
         positionInterest: input.positionInterest,
         notes: input.notes,
       };
-      if (seen.has(input.phone) || pipelinePhones.has(input.phone) || candidatePhones.has(input.phone)) {
+      if (seen.has(input.phone) || pipelinePhones.has(input.phone)) {
         duplicates.push(record);
         return;
       }
+      void candidatePhones;
       seen.add(input.phone);
       adds.push(record);
     } catch (error) {
       bad.push({ row: index + 2, error: error instanceof Error ? error.message : "Bad row." });
     }
   });
-  return { adds, duplicates, bad };
+  return { adds, duplicates, bad, needsFixing: bad };
 }
