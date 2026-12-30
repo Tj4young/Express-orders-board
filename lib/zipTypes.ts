@@ -1,0 +1,56 @@
+import type { OfficeId } from "./types";
+
+export type ZipApplicantStatus = "new" | "moved_to_pipeline" | "moved_to_interview" | "not_a_fit";
+
+export const ZIP_STATUS_LABELS: Record<ZipApplicantStatus, string> = {
+  new: "New",
+  moved_to_pipeline: "Moved to pipeline",
+  moved_to_interview: "Moved to interview",
+  not_a_fit: "Not a fit",
+};
+
+export type ZipApplicant = {
+  id: string;
+  office: OfficeId;
+  name: string;
+  phone: string;
+  email: string;
+  jobId: string;
+  jobTitle: string;
+  location: string;
+  candidateUrl: string;
+  appliedAt: string;
+  pulledAt: string;
+  status: ZipApplicantStatus;
+  pipelinePersonId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ZipApplicantInput = {
+  name: string;
+  phone: string;
+  email: string;
+  jobId: string;
+  jobTitle: string;
+  location: string;
+  candidateUrl: string;
+  appliedAt: string;
+};
+
+export type ZipOfficeState = {
+  schemaVersion: number;
+  office: OfficeId;
+  applicants: ZipApplicant[];
+  updatedAt: string;
+};
+
+export type ZipSubmittedBefore = {
+  inPipeline: boolean;
+  inInterviews: boolean;
+  message: string;
+};
+
+export type ZipApplicantView = ZipApplicant & {
+  submittedBefore: ZipSubmittedBefore | null;
+};

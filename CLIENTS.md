@@ -28,6 +28,8 @@ IEC texts still use the Mesa Whippy variables `WHIPPY_API_KEY` and `WHIPPY_CHANN
 
 Storage keys today are IEC-specific (`express-iec-pipeline:v1`, `express-iec-outreach:v1`). A second live client needs its own keys so the lists never mix.
 
+ZipRecruiter applicants use `express-zip-applicants:v1:<office>`. Each office has its own ZipRecruiter employer URL in `lib/offices.ts` (`zipRecruiterUrl`). Mesa **Move to pipeline** writes the IEC outreach list. Tempe writes `express-office-pipeline:v1:tempe`.
+
 ## Import and texting
 
 `POST /api/iec/import` writes candidates or pipeline rows and never sends a text. Imported candidates get `source: "import"` and `doNotAutoText: true`. Staff can still tap Send now. Automatic sends, cron, and reply-driven sends skip those records.

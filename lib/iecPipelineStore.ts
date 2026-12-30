@@ -23,6 +23,8 @@ import { readJsonFile, redisCommand, redisEnv, withFileLock, withRedisLock, writ
 
 const STATE_KEY = "express-iec-outreach:v1";
 const LOCK_KEY = "express-iec-outreach:lock";
+const TEMPE_STATE_KEY = "express-office-pipeline:v1:tempe";
+const TEMPE_LOCK_KEY = "express-office-pipeline:lock:tempe";
 const STOP_KEY = "express-iec-stop:v1";
 const STOP_LOCK = "express-iec-stop:lock";
 
@@ -34,7 +36,7 @@ export type PipelineRepository = {
   kind: "redis" | "file";
   read(): Promise<PipelineState>;
   write(state: PipelineState): Promise<void>;
-  upsert(body: unknown, extras?: { source?: string }): Promise<{ person: PipelinePerson; created: boolean }>;
+  upsert(body: unknown, extras?: { source?: string; doNotAutoText?: boolean }): Promise<{ person: PipelinePerson; created: boolean }>;
   update(id: string, body: Partial<PipelinePersonInput> & { status?: PipelineStatus }): Promise<PipelinePerson>;
   markMoved(id: string, candidateId: string): Promise<PipelinePerson>;
   recordText(
@@ -48,6 +50,11 @@ export type PipelineRepository = {
 function pipelineFilePath(): string {
   if (process.env.IEC_PIPELINE_FILE) return process.env.IEC_PIPELINE_FILE;
   return path.join(process.cwd(), "data", "iec-pipeline.json");
+}
+
+function tempePipelineFilePath(): string {
+  if (process.env.TEMPE_PIPELINE_FILE) return process.env.TEMPE_PIPELINE_FILE;
+  return path.join(process.cwd(), "data", "tempe-pipeline.json");
 }
 
 function stopFilePath(): string {
@@ -104,14 +111,14 @@ function createRepo(
 }
 
 let pipelineSingleton: PipelineRepository | null = null;
+let tempePipelineSingleton: PipelineRepository | null = null;
 let stopSingleton: { read(): Promise<StopListState>; add(phone: string): Promise<StopListState> } | null = null;
 
-export function getPipelineRepository(): PipelineRepository {
-  if (pipelineSingleton) return pipelineSingleton;
+function openPipelineRepository(stateKey: string, lockKey: string, filePath: string): PipelineRepository {
   const env = redisEnv();
   if (env) {
     const read = async () => {
-      const result = await redisCommand(env, ["GET", STATE_KEY]);
+      const result = await redisCommand(env, ["GET", stateKey]);
       if (typeof result !== "string" || !result) return createInitialPipelineState();
       try {
         return normalizePipelineState(JSON.parse(result));
@@ -120,12 +127,11 @@ export function getPipelineRepository(): PipelineRepository {
       }
     };
     const write = async (state: PipelineState) => {
-      await redisCommand(env, ["SET", STATE_KEY, JSON.stringify(state)]);
+      await redisCommand(env, ["SET", stateKey, JSON.stringify(state)]);
     };
-    pipelineSingleton = createRepo("redis", read, write, (change) =>
-      withRedisLock(env, LOCK_KEY, "Someone else just updated the pipeline. Try that again.", change),
+    return createRepo("redis", read, write, (change) =>
+      withRedisLock(env, lockKey, "Someone else just updated the pipeline. Try that again.", change),
     );
-    return pipelineSingleton;
   }
   if (process.env.VERCEL) {
     throw new BoardError(
@@ -133,13 +139,24 @@ export function getPipelineRepository(): PipelineRepository {
       503,
     );
   }
-  const filePath = pipelineFilePath();
   const read = () => readJsonFile(filePath, createInitialPipelineState(), normalizePipelineState);
   const write = (state: PipelineState) => writeJsonFile(filePath, state);
-  pipelineSingleton = createRepo("file", read, write, (change) =>
+  return createRepo("file", read, write, (change) =>
     withFileLock(filePath, "The pipeline list is busy. Try again.", change),
   );
+}
+
+export function getPipelineRepository(): PipelineRepository {
+  if (pipelineSingleton) return pipelineSingleton;
+  pipelineSingleton = openPipelineRepository(STATE_KEY, LOCK_KEY, pipelineFilePath());
   return pipelineSingleton;
+}
+
+export function getOfficePipelineRepository(office: "tempe" | "mesa"): PipelineRepository {
+  if (office === "mesa") return getPipelineRepository();
+  if (tempePipelineSingleton) return tempePipelineSingleton;
+  tempePipelineSingleton = openPipelineRepository(TEMPE_STATE_KEY, TEMPE_LOCK_KEY, tempePipelineFilePath());
+  return tempePipelineSingleton;
 }
 
 export function getStopListStore() {
@@ -188,5 +205,6 @@ export function getStopListStore() {
 
 export function resetPipelineStoresForTests() {
   pipelineSingleton = null;
+  tempePipelineSingleton = null;
   stopSingleton = null;
 }
