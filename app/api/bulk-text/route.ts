@@ -6,11 +6,11 @@ import { parseOfficeId } from "@/lib/zipApplicants";
 
 export const dynamic = "force-dynamic";
 
-const LISTS: BulkTextList[] = ["zip", "inquiries", "matches"];
+const LISTS: BulkTextList[] = ["zip", "inquiries", "matches", "iec"];
 
 function parseList(value: unknown): BulkTextList {
   if (typeof value === "string" && (LISTS as string[]).includes(value)) return value as BulkTextList;
-  throw new BoardError("Choose ZipRecruiter, Inquiries, or Matches.");
+  throw new BoardError("Choose ZipRecruiter, Inquiries, Matches, or IEC.");
 }
 
 function parseIds(value: unknown): string[] {

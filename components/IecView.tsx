@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -8,7 +9,6 @@ import {
   IEC_INTERVIEW_CONTACTS,
   IEC_POSITION_TYPES,
   IEC_STAGE_LABELS,
-  IEC_STAGES,
   IEC_START_CONTACTS,
   candidateName,
   candidateStage,
@@ -16,13 +16,11 @@ import {
   formatUsPhone,
   iecWeekdayName,
   isIecInterviewDay,
-  matchesSearch,
   upcomingIecInterviewDays,
 } from "@/lib/iec";
 import { DEFAULT_IEC_INFO } from "@/lib/iecInfo";
 import { positionLabel } from "@/lib/iecOffices";
 import { IEC_MESSAGE_KEYS, IEC_MESSAGE_LABELS, previewIecMessages } from "@/lib/iecTemplates";
-import { addDays, startOfPhoenixWeek } from "@/lib/time";
 import type {
   IecCandidate,
   IecCandidateInput,
@@ -33,13 +31,11 @@ import type {
   IecMessageSendStatus,
   IecOutcome,
   IecPositionType,
-  IecStage,
 } from "@/lib/iecTypes";
 import { OFFICES } from "@/lib/offices";
 import { formatPhoenixISODate, formatPrettyDateTime } from "@/lib/time";
 import type { OfficeId, Recruiter } from "@/lib/types";
 
-import type { IecListWindow } from "@/lib/iecTypes";
 import type { PipelinePerson } from "@/lib/iecPipelineTypes";
 
 import { useBoard } from "./BoardProvider";
@@ -47,13 +43,18 @@ import { interviewsCsv } from "@/lib/iecInterviews";
 import type { PriorSummary } from "@/lib/iecPrior";
 import { personSubmitErrors, personSubmitReady } from "@/lib/personIdentity";
 
+import { BulkTextBar } from "./BulkTextBar";
+import { BulkTextDialog } from "./BulkTextDialog";
+import { IecClassBoard } from "./IecClassBoard";
 import { IecInfoPanel } from "./IecInfoPanel";
 import { IecInterviewsTable } from "./IecInterviewsTable";
-import { IecPriorBadge, IecPriorFlag } from "./IecPriorFlag";
+import { IecPriorFlag } from "./IecPriorFlag";
 import { IecPipelinePanel } from "./IecPipelinePanel";
 import { OfficeBackdrop, PhotoCredit } from "./OfficeBackdrop";
 import { useOffice } from "./OfficeProvider";
+import { usePersonSelection } from "./usePersonSelection";
 import { SiteHeader } from "./SiteHeader";
+import "./bulk-text.css";
 import "./iec-interviews.css";
 
 const PASSCODE_KEY = "express-orders-passcode";
@@ -76,6 +77,7 @@ async function iecFetch(path: string, init?: RequestInit) {
     candidates?: IecCandidate[];
     statsCandidates?: IecCandidate[];
     upcoming?: IecCandidate[];
+    dates?: string[];
     total?: number;
     page?: number;
     pageSize?: number;
@@ -84,6 +86,7 @@ async function iecFetch(path: string, init?: RequestInit) {
     info?: IecInfo;
     mode?: "off" | "test" | "live";
     testPhone?: string;
+    iecTextingEnabled?: boolean;
     channels?: { id: string; name: string; phone: string }[];
   };
   if (!response.ok) {
@@ -140,34 +143,33 @@ function fromCandidate(candidate: IecCandidate): IecCandidateInput {
   };
 }
 
-export function IecView() {
+export function IecView({ section = "classes" }: { section?: "classes" | "history" }) {
   const router = useRouter();
   const { office: selectedOffice } = useOffice();
   const { state, unlocked, openUnlock, lock } = useBoard();
   const recruiters = useMemo(() => (state?.recruiters ?? []).filter((person) => person.office === "mesa"), [state]);
   const [candidates, setCandidates] = useState<Array<IecCandidate & { prior?: PriorSummary | null }>>([]);
-  const [statsCandidates, setStatsCandidates] = useState<IecCandidate[]>([]);
-  const [upcomingRows, setUpcomingRows] = useState<IecCandidate[]>([]);
+  const [openedCandidate, setOpenedCandidate] = useState<(IecCandidate & { prior?: PriorSummary | null }) | null>(null);
+  const [historyDates, setHistoryDates] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize] = useState(40);
-  const [windowFilter, setWindowFilter] = useState<IecListWindow>("recent");
+  const [dateFilter, setDateFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const office: OfficeId = "mesa";
-  const [stage, setStage] = useState<IecStage | "all">("all");
   const [panel, setPanel] = useState<Panel>(null);
   const [tab, setTab] = useState<"tracker" | "pipeline" | "info">("tracker");
-  const [trackerView, setTrackerView] = useState<"interviews" | "cards">("interviews");
   const [info, setInfo] = useState<IecInfo>(DEFAULT_IEC_INFO);
-  const [texting, setTexting] = useState<{ mode: "off" | "test" | "live"; testPhone: string; channelConfigured: boolean }>({
+  const [texting, setTexting] = useState<{ mode: "off" | "test" | "live"; testPhone: string; iecTextingEnabled: boolean }>({
     mode: "off",
     testPhone: "",
-    channelConfigured: false,
+    iecTextingEnabled: false,
   });
-  const [channels, setChannels] = useState<{ id: string; name: string; phone: string }[]>([]);
+  const [composeOpen, setComposeOpen] = useState(false);
   const today = formatPhoenixISODate(new Date());
+  const visibleIds = useMemo(() => candidates.map((candidate) => candidate.id), [candidates]);
+  const selection = usePersonSelection(visibleIds);
 
   useEffect(() => {
     if (selectedOffice !== "mesa") router.replace("/tempe");
@@ -176,25 +178,31 @@ export function IecView() {
   const pull = useCallback(async () => {
     try {
       const params = new URLSearchParams({
-        window: windowFilter,
-        page: String(page),
-        pageSize: String(pageSize),
+        window: section === "history" ? "history" : "upcoming",
         office: "mesa",
       });
-      if (query.trim()) params.set("q", query.trim());
-      if (stage !== "all") params.set("stage", stage);
+      if (section === "history") {
+        params.set("page", String(page));
+        params.set("pageSize", String(pageSize));
+        if (query.trim()) params.set("q", query.trim());
+        if (dateFilter) params.set("iecDate", dateFilter);
+      }
       const body = await iecFetch(`/api/iec/candidates?${params.toString()}`);
-      setCandidates((body.candidates ?? []).filter((candidate) => candidate.office === "mesa"));
-      setStatsCandidates((body.statsCandidates ?? body.candidates ?? []).filter((candidate) => candidate.office === "mesa"));
-      setUpcomingRows((body.upcoming ?? []).filter((candidate) => candidate.office === "mesa"));
-      setTotal(body.total ?? body.candidates?.length ?? 0);
+      const rows = (body.candidates ?? []).filter((candidate) => candidate.office === "mesa");
+      setCandidates(rows);
+      setOpenedCandidate((current) => {
+        if (!current) return current;
+        return rows.find((candidate) => candidate.id === current.id) ?? current;
+      });
+      setHistoryDates(body.dates ?? []);
+      setTotal(body.total ?? rows.length);
       const infoBody = await iecFetch("/api/iec/info");
       if (infoBody.info) setInfo(infoBody.info);
       const status = await iecFetch("/api/iec/texting-status");
       setTexting({
         mode: status.mode ?? "off",
         testPhone: status.testPhone ?? "",
-        channelConfigured: Boolean((status as { channelConfigured?: boolean }).channelConfigured),
+        iecTextingEnabled: status.iecTextingEnabled === true,
       });
       setLoadError(null);
     } catch (error) {
@@ -202,7 +210,7 @@ export function IecView() {
     } finally {
       setLoading(false);
     }
-  }, [windowFilter, page, pageSize, query, stage]);
+  }, [section, page, pageSize, query, dateFilter]);
 
   useEffect(() => {
     void pull();
@@ -224,44 +232,22 @@ export function IecView() {
     };
   }, [panel]);
 
-  const visible = candidates;
-
-  const grouped = useMemo(() => {
-    return IEC_STAGES.map((key) => ({
-      key,
-      label: IEC_STAGE_LABELS[key],
-      rows: visible.filter((candidate) => candidateStage(candidate) === key),
-    })).filter((group) => group.rows.length > 0);
-  }, [visible]);
-
-  const upcoming = useMemo(() => {
-    const rows = upcomingRows.filter((candidate) => {
-      if (!candidate.iecInterviewDate || candidate.iecInterviewDate < today) return false;
-      if (candidate.outcome !== "pending") return false;
-      if (candidate.confirmationStatus === "declined") return false;
-      if (candidate.office !== office) return false;
-      return matchesSearch(candidate, query);
-    });
-    const byDate = new Map<string, IecCandidate[]>();
-    for (const candidate of rows) {
-      const date = candidate.iecInterviewDate as string;
-      const list = byDate.get(date) ?? [];
-      list.push(candidate);
-      byDate.set(date, list);
-    }
-    return [...byDate.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, list]) => ({
-        date,
-        weekday: iecWeekdayName(date),
-        rows: list.sort((a, b) => (a.iecInterviewTime ?? "").localeCompare(b.iecInterviewTime ?? "")),
-      }));
-  }, [upcomingRows, office, query, today]);
-
   const selected =
     panel?.type === "detail"
-      ? candidates.find((item) => item.id === panel.id) ?? statsCandidates.find((item) => item.id === panel.id) ?? null
+      ? candidates.find((item) => item.id === panel.id) ?? (openedCandidate?.id === panel.id ? openedCandidate : null)
       : null;
+
+  function openCandidate(id: string) {
+    const found = candidates.find((item) => item.id === id) ?? null;
+    setOpenedCandidate(found);
+    setPanel({ type: "detail", id });
+  }
+
+  const textingReady = texting.iecTextingEnabled && texting.mode !== "off";
+
+  function toggleClass(ids: string[], selected: boolean) {
+    for (const id of ids) selection.toggle(id, selected);
+  }
 
   function requireUnlock(next: Panel) {
     if (!unlocked) {
@@ -287,10 +273,11 @@ export function IecView() {
         <div className="page-intro">
           <div>
             <p className="eyebrow">International Education Corporation</p>
-            <h1>IEC interviews</h1>
+            <h1>{section === "history" ? "IEC history" : "Upcoming IEC classes"}</h1>
             <p className="lede">
-              Track Express candidates from the internal interview through IEC&apos;s Tuesday, Thursday, and Friday
-              interviews, the morning-before reminder, and hire start details.
+              {section === "history"
+                ? "Search past IEC interviews by name, phone, or class date."
+                : "Today and later IEC class times, soonest first. Open a person to update confirmation, hire details, and notes."}
             </p>
           </div>
           <div className="intro-actions">
@@ -317,10 +304,23 @@ export function IecView() {
           {texting.mode === "live" && "Texting mode: Live. Texts go to the candidate's mobile."}
         </p>
 
-        <div className="iec-stage-row" role="tablist" aria-label="IEC pages">
-          <button className={`iec-chip${tab === "tracker" ? " is-active" : ""}`} type="button" onClick={() => setTab("tracker")}>
-            Tracker
-          </button>
+        <div className="iec-section-nav" role="tablist" aria-label="IEC pages">
+          <Link
+            href="/iec"
+            className={`iec-chip${tab === "tracker" && section === "classes" ? " is-active" : ""}`}
+            data-testid="iec-classes-tab"
+            onClick={() => setTab("tracker")}
+          >
+            Upcoming classes
+          </Link>
+          <Link
+            href="/iec/history"
+            className={`iec-chip${tab === "tracker" && section === "history" ? " is-active" : ""}`}
+            data-testid="iec-history-tab"
+            onClick={() => setTab("tracker")}
+          >
+            History
+          </Link>
           <button
             className={`iec-chip${tab === "pipeline" ? " is-active" : ""}`}
             type="button"
@@ -354,261 +354,189 @@ export function IecView() {
               if (saved.info) setInfo(saved.info);
             }}
           />
-        ) : (
-          <>
-        <IecStats candidates={statsCandidates} today={today} />
-
-        {unlocked && !texting.channelConfigured && (
-          <div className="iec-day-card" data-testid="iec-channel-helper">
-            <p className="eyebrow">Whippy channel</p>
-            <p>WHIPPY_CHANNEL_ID is not set. Unlock and list channels, then save the Mesa channel id in Vercel.</p>
-            <button
-              className="btn btn-ghost"
-              type="button"
-              onClick={() => {
-                void iecFetch("/api/iec/channels")
-                  .then((body) => setChannels(body.channels ?? []))
-                  .catch((error: unknown) => setLoadError(error instanceof Error ? error.message : "Channels didn't load."));
-              }}
-            >
-              List Whippy channels
-            </button>
-            {channels.length > 0 && (
-              <ul>
-                {channels.map((channel) => (
-                  <li key={channel.id}>
-                    {channel.name} · {channel.phone} · {channel.id}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
-        <div className="filters iec-filters">
-          <label className="field saved-search">
-            Search
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Name or phone"
-              data-testid="iec-search"
-            />
-          </label>
-          <label className="field">
-            History
-            <select
-              value={windowFilter}
-              data-testid="iec-window-filter"
-              onChange={(event) => {
-                setPage(1);
-                setWindowFilter(event.target.value as IecListWindow);
-              }}
-            >
-              <option value="recent">Upcoming + last 30 days</option>
-              <option value="past">Past</option>
-              <option value="all">All</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="iec-interviews-toolbar">
-          <button
-            className={`iec-chip${trackerView === "interviews" ? " is-active" : ""}`}
-            type="button"
-            data-testid="iec-view-interviews"
-            onClick={() => setTrackerView("interviews")}
-          >
-            Interviews
-          </button>
-          <button
-            className={`iec-chip${trackerView === "cards" ? " is-active" : ""}`}
-            type="button"
-            data-testid="iec-view-cards"
-            onClick={() => setTrackerView("cards")}
-          >
-            Cards
-          </button>
-          <button
-            className="btn btn-ghost"
-            type="button"
-            data-testid="iec-export-csv"
-            onClick={() => {
-              const params = new URLSearchParams({ window: windowFilter, office: "mesa" });
-              if (query.trim()) params.set("q", query.trim());
-              if (stage !== "all") params.set("stage", stage);
-              void iecFetch(`/api/iec/candidates?${params.toString()}`).then((body) => {
-                const csv = interviewsCsv(body.candidates ?? [], (id) => recruiters.find((person) => person.id === id)?.name ?? "");
-                const blob = new Blob([csv], { type: "text/csv" });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement("a");
-                link.href = url;
-                link.download = "iec-interviews.csv";
-                link.click();
-                URL.revokeObjectURL(url);
-              });
-            }}
-          >
-            Export CSV
-          </button>
-        </div>
-
-        <div className="iec-stage-row" role="tablist" aria-label="Filter by stage">
-          <button
-            className={`iec-chip${stage === "all" ? " is-active" : ""}`}
-            type="button"
-            onClick={() => setStage("all")}
-          >
-            All
-            <strong>{total}</strong>
-          </button>
-          {IEC_STAGES.map((key) => (
-            <button
-              key={key}
-              className={`iec-chip iec-chip-${key}${stage === key ? " is-active" : ""}`}
-              type="button"
-              data-testid={`iec-stage-${key}`}
-              onClick={() => setStage(key)}
-            >
-              {IEC_STAGE_LABELS[key]}
-              <strong>{statsCandidates.filter((candidate) => candidateStage(candidate) === key).length}</strong>
-            </button>
-          ))}
-        </div>
-
-        {loading && candidates.length === 0 ? (
+        ) : loading && candidates.length === 0 && section === "classes" ? (
           <div className="empty">
-            <h2>Loading IEC candidates…</h2>
+            <h2>Loading upcoming IEC classes…</h2>
           </div>
-        ) : loadError && candidates.length === 0 ? (
+        ) : loadError && candidates.length === 0 && section === "classes" ? (
           <div className="empty">
             <h2>The IEC list can&apos;t load</h2>
             <p>{loadError}</p>
           </div>
-        ) : (
-          trackerView === "interviews" ? (
-            <>
-              <IecInterviewsTable
-                candidates={candidates}
-                recruiters={recruiters}
-                today={today}
-                unlocked={unlocked}
-                onOpen={(id) => setPanel({ type: "detail", id })}
-                onPatch={async (id, body) => {
-                  if (!unlocked) {
-                    openUnlock();
-                    return;
-                  }
-                  try {
-                    await iecFetch(`/api/iec/candidates/${id}`, { method: "PATCH", body: JSON.stringify(body) });
-                    await pull();
-                  } catch (error) {
-                    await onUnauthorized(error);
-                  }
-                }}
-              />
-              <div className="iec-pager" data-testid="iec-pager">
-                <button className="btn btn-ghost" type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
-                  Previous
-                </button>
-                <span>
-                  Page {page} · {total} matching
-                </span>
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  disabled={page * pageSize >= total}
-                  onClick={() => setPage((value) => value + 1)}
+        ) : section === "history" ? (
+          <section className="iec-history" data-testid="iec-history">
+            <div className="filters iec-filters iec-history-filters">
+              <label className="field saved-search">
+                Search
+                <input
+                  value={query}
+                  onChange={(event) => {
+                    setPage(1);
+                    setQuery(event.target.value);
+                  }}
+                  placeholder="Name or phone"
+                  data-testid="iec-search"
+                />
+              </label>
+              <label className="field">
+                Class date
+                <select
+                  value={dateFilter}
+                  data-testid="iec-history-date"
+                  onChange={(event) => {
+                    setPage(1);
+                    setDateFilter(event.target.value);
+                  }}
                 >
-                  Next
-                </button>
-              </div>
-            </>
-          ) : (
-          <>
-            <section className="iec-upcoming" data-testid="iec-upcoming">
-              <div className="section-head">
-                <h2>Upcoming IEC interviews</h2>
-              </div>
-              {upcoming.length === 0 ? (
-                <div className="empty">
-                  <p>No upcoming Tuesday, Thursday, or Friday IEC interviews match these filters.</p>
-                </div>
-              ) : (
-                upcoming.map((group) => (
-                  <article key={group.date} className="iec-day-card">
-                    <header>
-                      <p className="eyebrow">{group.weekday}</p>
-                      <h3>
-                        {group.weekday} · {group.date}
-                      </h3>
-                    </header>
-                    <ul>
-                      {group.rows.map((candidate) => (
-                        <li key={candidate.id}>
-                          <button type="button" className="iec-upcoming-row" onClick={() => setPanel({ type: "detail", id: candidate.id })}>
-                            <strong>
-                              {candidate.iecInterviewTime ?? "—"} · {candidateName(candidate)}
-                            </strong>
-                            <span>
-                              {candidate.position} · {OFFICES[candidate.office].short} · {formatUsPhone(candidate.phone)}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </article>
-                ))
-              )}
-            </section>
-
-            <section className="iec-groups">
-              {visible.length === 0 ? (
-                <div className="empty">
-                  <h2>{candidates.length === 0 ? "No IEC candidates yet" : "Nothing matches those filters"}</h2>
-                  <p>Add a candidate after the Express interview is on the calendar.</p>
-                </div>
-              ) : (
-                grouped.map((group) => (
-                  <div key={group.key} className="iec-group">
-                    <div className="section-head">
-                      <h2>{group.label}</h2>
-                      <span>{group.rows.length}</span>
-                    </div>
-                    <div className="order-grid">
-                      {group.rows.map((candidate) => (
-                        <CandidateCard
-                          key={candidate.id}
-                          candidate={candidate}
-                          recruiterName={recruiters.find((person) => person.id === candidate.recruiterId)?.name ?? "Recruiter"}
-                          onOpen={() => setPanel({ type: "detail", id: candidate.id })}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))
-              )}
-            </section>
-            <div className="iec-pager" data-testid="iec-pager">
-              <button className="btn btn-ghost" type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
-                Previous
-              </button>
-              <span>
-                Page {page} · {total} matching
-              </span>
+                  <option value="">All past dates</option>
+                  {historyDates.map((day) => (
+                    <option key={day} value={day}>
+                      {iecWeekdayName(day)} · {day}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 className="btn btn-ghost"
                 type="button"
-                disabled={page * pageSize >= total}
-                onClick={() => setPage((value) => value + 1)}
+                data-testid="iec-export-csv"
+                onClick={() => {
+                  void (async () => {
+                    const rows: IecCandidate[] = [];
+                    let nextPage = 1;
+                    let totalRows = 0;
+                    do {
+                      const params = new URLSearchParams({
+                        window: "history",
+                        office: "mesa",
+                        page: String(nextPage),
+                        pageSize: "200",
+                      });
+                      if (query.trim()) params.set("q", query.trim());
+                      if (dateFilter) params.set("iecDate", dateFilter);
+                      const body = await iecFetch(`/api/iec/candidates?${params.toString()}`);
+                      const batch = body.candidates ?? [];
+                      rows.push(...batch);
+                      totalRows = body.total ?? rows.length;
+                      nextPage += 1;
+                      if (batch.length === 0) break;
+                    } while (rows.length < totalRows);
+                    const csv = interviewsCsv(rows, (id) => recruiters.find((person) => person.id === id)?.name ?? "");
+                    const blob = new Blob([csv], { type: "text/csv" });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = "iec-history.csv";
+                    link.click();
+                    URL.revokeObjectURL(url);
+                  })();
+                }}
               >
-                Next
+                Export CSV
               </button>
             </div>
-          </>
-          )
+            {loading && candidates.length === 0 ? (
+              <div className="empty">
+                <h2>Loading IEC history…</h2>
+              </div>
+            ) : loadError && candidates.length === 0 ? (
+              <div className="empty">
+                <h2>IEC history can&apos;t load</h2>
+                <p>{loadError}</p>
+              </div>
+            ) : candidates.length === 0 ? (
+              <div className="empty" data-testid="iec-history-empty">
+                <h2>No past interviews match</h2>
+                <p>Try another name, phone, or class date.</p>
+              </div>
+            ) : (
+              <>
+                <IecInterviewsTable
+                  candidates={candidates}
+                  recruiters={recruiters}
+                  today={today}
+                  unlocked={unlocked}
+                  selectedIds={selection.selectedIds}
+                  onToggle={selection.toggle}
+                  onToggleClass={toggleClass}
+                  onOpen={openCandidate}
+                  onPatch={async (id, body) => {
+                    if (!unlocked) {
+                      openUnlock();
+                      return;
+                    }
+                    try {
+                      await iecFetch(`/api/iec/candidates/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+                      await pull();
+                    } catch (error) {
+                      await onUnauthorized(error);
+                    }
+                  }}
+                />
+                <div className="iec-pager" data-testid="iec-pager">
+                  <button className="btn btn-ghost" type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
+                    Previous
+                  </button>
+                  <span>
+                    Page {page} · {total} matching
+                  </span>
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    disabled={page * pageSize >= total}
+                    onClick={() => setPage((value) => value + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        ) : (
+          <IecClassBoard
+            candidates={candidates}
+            today={today}
+            unlocked={unlocked}
+            selectedIds={selection.selectedIds}
+            onToggle={selection.toggle}
+            onToggleClass={toggleClass}
+            onOpen={openCandidate}
+            onPatch={async (id, body) => {
+              if (!unlocked) {
+                openUnlock();
+                return;
+              }
+              try {
+                await iecFetch(`/api/iec/candidates/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+                await pull();
+              } catch (error) {
+                await onUnauthorized(error);
+              }
+            }}
+          />
         )}
-          </>
+        {tab === "tracker" && (
+          <BulkTextBar
+            count={selection.selected.length}
+            ready={textingReady}
+            unsetLabel="IEC texting is off"
+            onText={() => setComposeOpen(true)}
+            onClear={selection.clear}
+          />
+        )}
+        {composeOpen && (
+          <BulkTextDialog
+            office="mesa"
+            list="iec"
+            ids={selection.selected}
+            unlocked={unlocked}
+            onNeedUnlock={openUnlock}
+            onClose={() => setComposeOpen(false)}
+            onSent={() => {
+              selection.clear();
+              void pull();
+            }}
+          />
         )}
         <PhotoCredit office="mesa" />
       </main>
@@ -713,49 +641,6 @@ export function IecView() {
   );
 }
 
-function IecStats({ candidates, today }: { candidates: IecCandidate[]; today: string }) {
-  const weekStart = startOfPhoenixWeek(new Date(`${today}T19:00:00.000Z`));
-  const weekEnd = addDays(weekStart, 6);
-  const weekDays = [0, 1, 2, 3, 4, 5, 6]
-    .map((offset) => addDays(weekStart, offset))
-    .filter((day) => {
-      const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
-      return weekday === 2 || weekday === 4 || weekday === 5;
-    });
-  const nextDay =
-    candidates
-      .map((candidate) => candidate.iecInterviewDate)
-      .filter((day): day is string => Boolean(day && day >= today))
-      .sort()[0] ?? null;
-  const nextRows = nextDay ? candidates.filter((candidate) => candidate.iecInterviewDate === nextDay) : [];
-  const month = today.slice(0, 7);
-  const hires = candidates.filter((candidate) => candidate.outcome === "hired" && (candidate.hiredAt ?? candidate.updatedAt).startsWith(month));
-
-  return (
-    <section className="stats iec-stats" data-testid="iec-stats" aria-label="IEC snapshot">
-      {weekDays.map((day) => (
-        <article key={day} className="stat">
-          <strong>{candidates.filter((candidate) => candidate.iecInterviewDate === day && day >= weekStart && day <= weekEnd).length}</strong>
-          <span>
-            {iecWeekdayName(day)} interviews
-          </span>
-        </article>
-      ))}
-      <article className="stat">
-        <strong>
-          {nextRows.filter((candidate) => candidate.confirmationStatus === "confirmed").length}/
-          {nextRows.filter((candidate) => candidate.confirmationStatus !== "confirmed").length}
-        </strong>
-        <span>Confirmed / unconfirmed{nextDay ? ` · ${nextDay}` : ""}</span>
-      </article>
-      <article className="stat">
-        <strong>{hires.length}</strong>
-        <span>Hires this month</span>
-      </article>
-    </section>
-  );
-}
-
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -772,59 +657,6 @@ function CopyButton({ text }: { text: string }) {
     >
       {copied ? "Copied" : "Copy"}
     </button>
-  );
-}
-
-function CandidateCard({
-  candidate,
-  recruiterName,
-  onOpen,
-}: {
-  candidate: IecCandidate;
-  recruiterName: string;
-  onOpen: () => void;
-}) {
-  const stage = candidateStage(candidate);
-  return (
-    <article className="order-card iec-card" data-testid="iec-candidate-card">
-      <div className="card-top">
-        <div>
-          <p className="card-kicker">
-            {OFFICES[candidate.office].short} · {recruiterName}
-          </p>
-          <h3>
-            {candidateName(candidate)}
-            <IecPriorBadge prior={(candidate as IecCandidate & { prior?: PriorSummary | null }).prior} />
-          </h3>
-          <p className="card-position">{candidate.position}</p>
-        </div>
-        <span className={`iec-chip iec-chip-${stage}`}>{IEC_STAGE_LABELS[stage]}</span>
-      </div>
-      <dl className="meta">
-        <div>
-          <dt>Mobile</dt>
-          <dd>{formatUsPhone(candidate.phone)}</dd>
-        </div>
-        <div>
-          <dt>IEC interview</dt>
-          <dd>
-            {candidate.iecInterviewDate
-              ? `${iecWeekdayName(candidate.iecInterviewDate)} ${candidate.iecInterviewDate} · ${candidate.iecInterviewTime ?? ""}`
-              : "Not scheduled"}
-          </dd>
-        </div>
-      </dl>
-      {candidate.lastReplyText && (
-        <p className="iec-reply">
-          {candidate.confirmationStatus === "pending" && !candidate.startConfirmed
-            ? `Replied: ${candidate.lastReplyText}`
-            : `Last reply: ${candidate.lastReplyText}`}
-        </p>
-      )}
-      <button className="btn btn-primary" type="button" onClick={onOpen}>
-        Open candidate
-      </button>
-    </article>
   );
 }
 

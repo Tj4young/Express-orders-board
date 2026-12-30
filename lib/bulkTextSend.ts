@@ -22,8 +22,9 @@ import { inQuietHours } from "./iecTexting";
 import { getInquiryRepository } from "./inquiryStore";
 import { findPersonByPhone } from "./matches";
 import { getMatchesRepository } from "./matchesStore";
+import { iecSelectedTextingOn } from "./iecSelectedText";
 import { officeBulkDestination, officeBulkTextingStatus } from "./officeTexting";
-import { requireOfficeWhippy } from "./officeWhippy";
+import { officeWhippyConfig, requireOfficeWhippy } from "./officeWhippy";
 import { isOpenOrder } from "./status";
 import { getRepository } from "./store";
 import type { OfficeId } from "./types";
@@ -32,6 +33,16 @@ import { splitApplicantName } from "./zipApplicants";
 import { getZipRepository } from "./zipStore";
 
 const THROTTLE_MS = 250;
+
+function bulkTextingStatus(office: import("./types").OfficeId, list: BulkTextList) {
+  if (list === "iec") {
+    if (!iecSelectedTextingOn()) return { ready: false, reason: "IEC texting is off" };
+    const whippy = officeWhippyConfig("mesa");
+    if (!whippy.apiKey || !whippy.channelId) return { ready: false, reason: TEXTING_NOT_SET_UP };
+    return { ready: true, reason: "" };
+  }
+  return officeBulkTextingStatus(office);
+}
 
 export type BulkPreviewResult = {
   ready: boolean;
@@ -130,6 +141,25 @@ async function loadPeople(input: {
     return { people, position: "" };
   }
 
+  if (input.list === "iec") {
+    if (input.office !== "mesa") throw new BoardError("IEC texts stay on Mesa.", 409);
+    const state = await getIecRepository().read();
+    const wanted = new Set(input.ids);
+    const people = state.candidates
+      .filter((candidate) => wanted.has(candidate.id) && candidate.office === "mesa")
+      .map((candidate) => ({
+        id: candidate.id,
+        name: `${candidate.firstName} ${candidate.lastName}`.trim(),
+        firstName: candidate.firstName,
+        phone: candidate.phone,
+        lastTextedAt: null,
+        lastOutboundText: null,
+        lastTextedBy: null,
+        doNotText: candidate.doNotText,
+      } satisfies BulkTextPerson));
+    return { people, position: "" };
+  }
+
   const orderId = input.orderId?.trim() ?? "";
   if (!orderId) throw new BoardError("Choose an order.");
   const board = await getRepository().read();
@@ -193,7 +223,7 @@ export async function previewBulkText(input: {
   now?: Date;
 }): Promise<BulkPreviewResult> {
   if (input.ids.length === 0) throw new BoardError("Select at least one person.");
-  const status = officeBulkTextingStatus(input.office);
+  const status = bulkTextingStatus(input.office, input.list);
   const now = input.now ?? new Date();
   const { people } = await loadPeople(input);
   if (people.length === 0) throw new BoardError("None of those people are on this office's list.", 404);
@@ -224,6 +254,7 @@ async function recordSend(input: {
     await getInquiryRepository(input.office).recordText(input.id, { body: input.body, senderName: input.senderName });
     return;
   }
+  if (input.list === "iec") return;
   await getMatchesRepository().recordSend(input.orderId ?? "", input.id, input.body, input.now, input.senderName);
 }
 
@@ -242,8 +273,8 @@ export async function sendBulkTexts(input: {
   if (input.confirm !== true) throw new BoardError("Confirm the send before any text goes out.");
   const senderName = parseSenderName(input.senderName);
   if (!senderName) throw new BoardError("Enter your name before sending.");
-  const status = officeBulkTextingStatus(input.office);
-  if (!status.ready) throw new BoardError(TEXTING_NOT_SET_UP, 409);
+  const status = bulkTextingStatus(input.office, input.list);
+  if (!status.ready) throw new BoardError(status.reason || TEXTING_NOT_SET_UP, 409);
   const now = input.now ?? new Date();
   if (inQuietHours(now)) throw new BoardError("Texts go out from 8 AM to 9 PM Arizona time.", 409);
 

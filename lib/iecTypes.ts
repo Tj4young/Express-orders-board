@@ -167,7 +167,7 @@ export type IecPipelineState = {
   updatedAt: string;
 };
 
-export type IecListWindow = "recent" | "past" | "all";
+export type IecListWindow = "recent" | "past" | "all" | "upcoming" | "history";
 
 export type IecListFilters = {
   stage?: IecStage | "all";
@@ -187,4 +187,5 @@ export type IecListPage = {
   window: IecListWindow;
   statsCandidates: IecCandidate[];
   upcoming: IecCandidate[];
+  dates?: string[];
 };

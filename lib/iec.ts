@@ -458,7 +458,7 @@ export function matchesSearch(candidate: IecCandidate, query: string): boolean {
   const digits = needle.replace(/\D/g, "");
   const haystack = `${candidate.firstName} ${candidate.lastName} ${candidate.phone} ${formatUsPhone(candidate.phone)}`.toLowerCase();
   if (haystack.includes(needle)) return true;
-  if (digits && candidate.phone.replace(/\D/g, "").includes(digits)) return true;
+  if (!/[a-z]/i.test(needle) && digits && candidate.phone.replace(/\D/g, "").includes(digits)) return true;
   return false;
 }
 
@@ -809,8 +809,8 @@ export function parseListFilters(search: URLSearchParams): IecListFilters {
   }
   const window = search.get("window");
   if (window) {
-    if (window !== "recent" && window !== "past" && window !== "all") {
-      throw new BoardError("Choose recent, past, or all.");
+    if (window !== "recent" && window !== "past" && window !== "all" && window !== "upcoming" && window !== "history") {
+      throw new BoardError("Choose upcoming, history, recent, past, or all.");
     }
     filters.window = window;
   }
@@ -829,6 +829,40 @@ export function parseListFilters(search: URLSearchParams): IecListFilters {
     filters.pageSize = parsed;
   }
   return filters;
+}
+
+export function isUpcomingIecClass(candidate: IecCandidate, today: string): boolean {
+  return Boolean(candidate.iecInterviewDate && candidate.iecInterviewDate >= today);
+}
+
+export function isHistoryIecInterview(candidate: IecCandidate, today: string): boolean {
+  return !candidate.iecInterviewDate || candidate.iecInterviewDate < today;
+}
+
+function compareUpcomingClass(a: IecCandidate, b: IecCandidate): number {
+  const date = (a.iecInterviewDate ?? "").localeCompare(b.iecInterviewDate ?? "");
+  if (date !== 0) return date;
+  const time = (a.iecInterviewTime ?? "99:99").localeCompare(b.iecInterviewTime ?? "99:99");
+  if (time !== 0) return time;
+  return candidateName(a).localeCompare(candidateName(b));
+}
+
+function compareHistoryInterview(a: IecCandidate, b: IecCandidate): number {
+  const aDate = a.iecInterviewDate ?? "";
+  const bDate = b.iecInterviewDate ?? "";
+  if (!aDate && bDate) return 1;
+  if (aDate && !bDate) return -1;
+  const date = bDate.localeCompare(aDate);
+  if (date !== 0) return date;
+  const time = (b.iecInterviewTime ?? "").localeCompare(a.iecInterviewTime ?? "");
+  if (time !== 0) return time;
+  return candidateName(a).localeCompare(candidateName(b));
+}
+
+export function historyInterviewDates(candidates: IecCandidate[], today: string): string[] {
+  return [...new Set(candidates.filter((candidate) => isHistoryIecInterview(candidate, today) && candidate.iecInterviewDate).map((candidate) => candidate.iecInterviewDate as string))].sort(
+    (a, b) => b.localeCompare(a),
+  );
 }
 
 export function candidateTouchesRecentWindow(candidate: IecCandidate, today: string): boolean {
@@ -860,12 +894,45 @@ export function paginateCandidates(
   today: string,
 ): IecListPage {
   const window = filters.window ?? "all";
-  const searched = candidates.filter((candidate) => matchesSearch(candidate, filters.query ?? ""));
-  const windowed = filterCandidatesWindow(searched, window, today);
-  const filtered = filterCandidates(windowed, filters);
+  const officeFiltered = filterCandidates(candidates, { office: filters.office, stage: "all" });
+  const searched = officeFiltered.filter((candidate) => matchesSearch(candidate, filters.query ?? ""));
   const pageSize = filters.pageSize ?? DEFAULT_PAGE_SIZE;
   const page = filters.page ?? 1;
   const start = (page - 1) * pageSize;
+
+  if (window === "upcoming") {
+    const upcoming = searched
+      .filter((candidate) => isUpcomingIecClass(candidate, today))
+      .filter((candidate) => filterCandidates([candidate], filters).length > 0)
+      .sort(compareUpcomingClass);
+    return {
+      candidates: upcoming,
+      total: upcoming.length,
+      page: 1,
+      pageSize: upcoming.length || pageSize,
+      window,
+      statsCandidates: [],
+      upcoming,
+    };
+  }
+
+  if (window === "history") {
+    const history = searched.filter((candidate) => isHistoryIecInterview(candidate, today));
+    const filtered = filterCandidates(history, filters).sort(compareHistoryInterview);
+    return {
+      candidates: filtered.slice(start, start + pageSize),
+      total: filtered.length,
+      page,
+      pageSize,
+      window,
+      statsCandidates: [],
+      upcoming: [],
+      dates: historyInterviewDates(officeFiltered, today),
+    };
+  }
+
+  const windowed = filterCandidatesWindow(searched, window, today);
+  const filtered = filterCandidates(windowed, filters);
   const upcoming = candidates.filter((candidate) => {
     if (!candidate.iecInterviewDate || candidate.iecInterviewDate < today) return false;
     if (candidate.outcome !== "pending") return false;

@@ -38,7 +38,7 @@ export function OfficeProvider({ children }: { children: React.ReactNode }) {
     (next: OfficeId) => {
       setOfficeState(next);
       writeStoredOffice(next);
-      if (pathname === "/iec" && next === "tempe") {
+      if ((pathname === "/iec" || pathname.startsWith("/iec/")) && next === "tempe") {
         router.push("/tempe");
         return;
       }
