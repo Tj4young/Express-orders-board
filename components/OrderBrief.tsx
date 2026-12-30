@@ -113,7 +113,7 @@ export function OrderBrief({ order }: Props) {
               </section>
               <section className="order-brief-playbook" data-testid="order-brief-playbook">
                 <h4>Recruiter playbook</h4>
-                <details open>
+                <details>
                   <summary>Phone screen</summary>
                   <ul>
                     {brief.playbook.screeningQuestions.map((item) => (
