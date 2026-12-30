@@ -1147,6 +1147,11 @@ function CandidateDetail({
       <section className="iec-detail-block" data-testid="iec-message-previews">
         <h3>Message previews</h3>
         <p className="hint">Preview the text, then Send now or Resend. Automatic sends stay off until texting is enabled.</p>
+        {error && (
+          <p className="form-error" role="alert" data-testid="iec-send-error">
+            {error}
+          </p>
+        )}
         {IEC_MESSAGE_KEYS.map((key) => {
           const status = candidate.messages[key] ?? {
             status: "not_sent" as const,
@@ -1218,11 +1223,6 @@ function CandidateDetail({
           ))}
         </ol>
       </section>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
     </div>
   );
 }
