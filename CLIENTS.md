@@ -28,7 +28,7 @@ IEC texts still use the Mesa Whippy variables `WHIPPY_API_KEY` and `WHIPPY_CHANN
 
 Storage keys today are IEC-specific (`express-iec-pipeline:v1`, `express-iec-outreach:v1`). A second live client needs its own keys so the lists never mix.
 
-ZipRecruiter applicants use `express-zip-applicants:v1:<office>`. Each office has its own ZipRecruiter employer URL in `lib/offices.ts` (`zipRecruiterUrl`). Mesa **Move to pipeline** writes the IEC outreach list. Tempe writes `express-office-pipeline:v1:tempe`.
+ZipRecruiter applicants use `express-zip-applicants:v1:<office>`. Each office has its own ZipRecruiter employer URL in `lib/offices.ts` (`zipRecruiterUrl`). **Move to Inquiries** writes that office's scheduler inquiries list. Mesa **Send to IEC** writes the IEC outreach list, and only for call-center, admissions, customer service, or CSR job titles. Tempe never sends Zip applicants to a pipeline.
 
 ## Import and texting
 

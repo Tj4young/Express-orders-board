@@ -31,7 +31,7 @@ export type ZipRepository = {
   setStatus(
     id: string,
     status: ZipApplicantStatus,
-    extras?: { pipelinePersonId?: string | null },
+    extras?: { pipelinePersonId?: string | null; inquiryId?: string | null },
   ): Promise<ZipApplicant>;
 };
 
