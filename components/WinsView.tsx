@@ -5,17 +5,19 @@ import { useMemo, useState } from "react";
 
 import { placementBreakdown } from "@/lib/credit";
 import { matchesFilters, sortOrders, type SortKey } from "@/lib/filters";
-import type { OfficeId } from "@/lib/types";
+import { OFFICES } from "@/lib/offices";
 
 import { useBoard } from "./BoardProvider";
 import { Filters } from "./Filters";
+import { OfficeBackdrop, PhotoCredit } from "./OfficeBackdrop";
+import { useOffice } from "./OfficeProvider";
 import { SiteHeader } from "./SiteHeader";
 import { WinCard } from "./WinCard";
 
 export function WinsView() {
   const router = useRouter();
+  const { office } = useOffice();
   const { state, now, unlocked, openOrder, openUnlock, undoFill, deleteOrder, reopenOrder, pendingId, celebration, loading, loadError, online } = useBoard();
-  const [office, setOffice] = useState<OfficeId | "all">("all");
   const [recruiterId, setRecruiterId] = useState("all");
   const [shift, setShift] = useState("all");
   const [sort, setSort] = useState<SortKey>("oldest");
@@ -29,22 +31,23 @@ export function WinsView() {
 
   const shifts = useMemo(() => {
     if (!state) return [];
-    return Array.from(new Set(state.orders.filter((order) => order.dateFilled).map((order) => order.shift).filter(Boolean))).sort();
-  }, [state]);
+    return Array.from(new Set(state.orders.filter((order) => order.dateFilled && order.office === office).map((order) => order.shift).filter(Boolean))).sort();
+  }, [state, office]);
 
   const nameFor = (id: string) => state?.recruiters.find((person) => person.id === id)?.name ?? "Unassigned";
 
   return (
-    <div className="page">
+    <div className={`page page-office page-${office}`}>
+      <OfficeBackdrop office={office} />
       <SiteHeader active="wins" />
-      <main id="content" className="wrap board-main">
+      <main id="content" className="wrap board-main office-surface">
         {!online && state && <p className="banner">Reconnecting… the last wins are still on screen.</p>}
         <div className="page-intro">
           <div>
             <p className="eyebrow">Hall of Fame</p>
-            <h1>Wins</h1>
+            <h1>{OFFICES[office].short} wins</h1>
             <p className="lede">
-              Orders leave the active board the moment filled catches openings. Reopen puts a fresh copy back on that office&apos;s board. Undo a fill if it was a mistake.
+              Orders leave this office board the moment filled catches openings. Reopen puts a fresh copy back on this office. Undo a fill if it was a mistake.
             </p>
           </div>
           {!unlocked && (
@@ -67,14 +70,13 @@ export function WinsView() {
         ) : (
           <>
             <Filters
-              showOffice
               office={office}
               recruiterId={recruiterId}
               shift={shift}
               sort={sort}
-              recruiters={state.recruiters}
+              recruiters={state.recruiters.filter((person) => person.office === office)}
               shifts={shifts}
-              onOffice={setOffice}
+              onOffice={() => undefined}
               onRecruiter={setRecruiterId}
               onShift={setShift}
               onSort={setSort}
@@ -110,7 +112,8 @@ export function WinsView() {
             )}
           </>
         )}
-        <footer className="site-footer">Express Employment Professionals · Tempe & Mesa, Arizona</footer>
+        <PhotoCredit office={office} />
+        <footer className="site-footer">Express Employment Professionals · {OFFICES[office].city}</footer>
       </main>
     </div>
   );

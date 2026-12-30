@@ -7,6 +7,7 @@ import { formatPrettyDateTime } from "@/lib/time";
 
 import { ClientLogo } from "./ClientLogo";
 import { useBoard } from "./BoardProvider";
+import { useOffice } from "./OfficeProvider";
 
 const COLORS = ["#0096D6", "#0077C0", "#005288", "#ffffff", "#E9B632", "#7ec8ee"];
 
@@ -44,6 +45,7 @@ function makeBurst(width: number, height: number, count: number): Particle[] {
 
 export function CelebrationOverlay() {
   const { celebration, dismissCelebration, undoFill, pendingId, unlocked, state } = useBoard();
+  const { office } = useOffice();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [reduced, setReduced] = useState(false);
 
@@ -56,7 +58,11 @@ export function CelebrationOverlay() {
   }, []);
 
   useEffect(() => {
-    if (!celebration) return;
+    if (celebration && celebration.office !== office) dismissCelebration();
+  }, [celebration, office, dismissCelebration]);
+
+  useEffect(() => {
+    if (!celebration || celebration.office !== office) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") dismissCelebration();
     };
@@ -69,7 +75,7 @@ export function CelebrationOverlay() {
       document.body.style.overflow = previous;
       window.clearTimeout(timer);
     };
-  }, [celebration, dismissCelebration]);
+  }, [celebration, dismissCelebration, office]);
 
   useEffect(() => {
     if (!celebration || reduced) return;
@@ -122,7 +128,7 @@ export function CelebrationOverlay() {
     };
   }, [celebration, reduced]);
 
-  if (!celebration) return null;
+  if (!celebration || celebration.office !== office) return null;
 
   const orderFilled = celebration.kind !== "fill";
   const names = formatNameList(celebration.contributors?.length ? celebration.contributors : [celebration.recruiterName]);

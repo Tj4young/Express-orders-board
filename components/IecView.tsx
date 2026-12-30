@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
@@ -40,6 +41,8 @@ import type { OfficeId, Recruiter } from "@/lib/types";
 
 import { useBoard } from "./BoardProvider";
 import { IecInfoPanel } from "./IecInfoPanel";
+import { OfficeBackdrop, PhotoCredit } from "./OfficeBackdrop";
+import { useOffice } from "./OfficeProvider";
 import { SiteHeader } from "./SiteHeader";
 
 const PASSCODE_KEY = "express-orders-passcode";
@@ -121,13 +124,15 @@ function fromCandidate(candidate: IecCandidate): IecCandidateInput {
 }
 
 export function IecView() {
+  const router = useRouter();
+  const { office: selectedOffice } = useOffice();
   const { state, unlocked, openUnlock, lock } = useBoard();
-  const recruiters = useMemo(() => state?.recruiters ?? [], [state]);
+  const recruiters = useMemo(() => (state?.recruiters ?? []).filter((person) => person.office === "mesa"), [state]);
   const [candidates, setCandidates] = useState<IecCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [office, setOffice] = useState<OfficeId | "all">("all");
+  const office: OfficeId = "mesa";
   const [stage, setStage] = useState<IecStage | "all">("all");
   const [panel, setPanel] = useState<Panel>(null);
   const [tab, setTab] = useState<"tracker" | "info">("tracker");
@@ -140,10 +145,14 @@ export function IecView() {
   const [channels, setChannels] = useState<{ id: string; name: string; phone: string }[]>([]);
   const today = formatPhoenixISODate(new Date());
 
+  useEffect(() => {
+    if (selectedOffice !== "mesa") router.replace("/tempe");
+  }, [selectedOffice, router]);
+
   const pull = useCallback(async () => {
     try {
       const body = await iecFetch("/api/iec/candidates");
-      setCandidates(body.candidates ?? []);
+      setCandidates((body.candidates ?? []).filter((candidate) => candidate.office === "mesa"));
       const infoBody = await iecFetch("/api/iec/info");
       if (infoBody.info) setInfo(infoBody.info);
       const status = await iecFetch("/api/iec/texting-status");
@@ -182,7 +191,7 @@ export function IecView() {
 
   const visible = useMemo(() => {
     return candidates.filter((candidate) => {
-      if (office !== "all" && candidate.office !== office) return false;
+      if (candidate.office !== office) return false;
       if (stage !== "all" && candidateStage(candidate) !== stage) return false;
       return matchesSearch(candidate, query);
     });
@@ -201,7 +210,7 @@ export function IecView() {
       if (!candidate.iecInterviewDate || candidate.iecInterviewDate < today) return false;
       if (candidate.outcome !== "pending") return false;
       if (candidate.confirmationStatus === "declined") return false;
-      if (office !== "all" && candidate.office !== office) return false;
+      if (candidate.office !== office) return false;
       return matchesSearch(candidate, query);
     });
     const byDate = new Map<string, IecCandidate[]>();
@@ -239,9 +248,10 @@ export function IecView() {
   }
 
   return (
-    <div className="page">
+    <div className="page page-office page-mesa">
+      <OfficeBackdrop office="mesa" />
       <SiteHeader active="iec" />
-      <main id="content" className="wrap board-main" data-testid="iec-tracker">
+      <main id="content" className="wrap board-main office-surface" data-testid="iec-tracker">
         <div className="page-intro">
           <div>
             <p className="eyebrow">International Education Corporation</p>
@@ -338,18 +348,6 @@ export function IecView() {
               placeholder="Name or phone"
               data-testid="iec-search"
             />
-          </label>
-          <label className="field">
-            Office
-            <select
-              value={office}
-              data-testid="iec-office-filter"
-              onChange={(event) => setOffice(event.target.value as OfficeId | "all")}
-            >
-              <option value="all">Both offices</option>
-              <option value="tempe">Tempe</option>
-              <option value="mesa">Mesa</option>
-            </select>
           </label>
         </div>
 
@@ -454,6 +452,7 @@ export function IecView() {
         )}
           </>
         )}
+        <PhotoCredit office="mesa" />
       </main>
 
       {panel && (
@@ -468,7 +467,7 @@ export function IecView() {
               <CandidateForm
                 title="Add IEC candidate"
                 recruiters={recruiters}
-                initial={emptyForm("tempe", recruiters)}
+                initial={emptyForm("mesa", recruiters)}
                 today={today}
                 submitLabel="Add candidate"
                 onCancel={() => setPanel(null)}
@@ -747,27 +746,7 @@ function CandidateForm({
           Email (optional)
           <input type="email" value={form.email} onChange={(event) => set("email", event.target.value)} />
         </label>
-        <label className="field">
-          Office
-          <select
-            value={form.office}
-            onChange={(event) => {
-              const next = event.target.value as OfficeId;
-              const recruiterId =
-                recruiters.find((person) => person.office === next)?.id ?? form.recruiterId;
-              const recruiterName = recruiters.find((person) => person.id === recruiterId)?.name ?? "";
-              setForm((current) => ({
-                ...current,
-                office: next,
-                recruiterId,
-                expressContact: recruiterName || current.expressContact,
-              }));
-            }}
-          >
-            <option value="tempe">Tempe</option>
-            <option value="mesa">Mesa</option>
-          </select>
-        </label>
+        <input type="hidden" value="mesa" readOnly />
         <label className="field">
           Recruiter
           <select
