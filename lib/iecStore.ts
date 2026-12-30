@@ -35,7 +35,12 @@ export type IecRepository = {
   recordSend(
     id: string,
     message: import("./iecTypes").IecMessageKey,
-    result: { status: import("./iecTypes").IecMessageSendStatus; whippyMessageId?: string | null; error?: string | null },
+    result: {
+      status: import("./iecTypes").IecMessageSendStatus;
+      whippyMessageId?: string | null;
+      error?: string | null;
+      automated?: boolean;
+    },
   ): Promise<{ state: IecPipelineState; candidate: IecCandidate }>;
   applyReply(
     phone: string,

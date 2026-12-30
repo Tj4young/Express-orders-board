@@ -1236,6 +1236,45 @@ a { color: var(--express); }
 .iec-process { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
 .iec-process span { display: block; color: var(--slate); font-weight: 650; }
 .iec-reply { margin: 0; font-weight: 700; color: var(--express-dark); }
+.iec-public {
+  min-height: 100dvh;
+  background: #07141f;
+  color: #f4f7fb;
+  padding: 20px 16px 40px;
+}
+.iec-public-head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.iec-public-head img { width: min(220px, 70vw); height: auto; background: white; border-radius: 12px; padding: 8px 10px; }
+.iec-public-lockup {
+  margin: 0;
+  font-family: var(--font-display-family), "Arial Narrow", sans-serif;
+  font-size: 1.35rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #9fd4f5;
+}
+.iec-public h1 { font-size: 2.2rem; color: white; }
+.iec-public-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; }
+.iec-public-tabs button {
+  flex: 0 0 auto;
+  border: 1px solid rgba(159, 212, 245, 0.35);
+  background: transparent;
+  color: white;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 700;
+}
+.iec-public-tabs button.is-active { background: #1d8fd1; border-color: #1d8fd1; }
+.iec-public-card {
+  margin-top: 12px;
+  background: #102433;
+  border: 1px solid rgba(159, 212, 245, 0.2);
+  border-radius: 18px;
+  padding: 16px;
+}
+.iec-public-card h2 { color: white; margin-bottom: 8px; }
+.iec-public-card h3 { color: #9fd4f5; font-size: 1.1rem; margin-top: 12px; }
+.iec-public-card p { margin: 0 0 10px; }
+.iec-public-card a { color: #9fd4f5; font-weight: 800; }
 @media (max-width: 800px) {
   .iec-stats, .iec-info-grid { grid-template-columns: 1fr; }
 }

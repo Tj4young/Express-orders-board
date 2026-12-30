@@ -1,7 +1,7 @@
 {
   "crons": [
+    { "path": "/api/iec/cron", "schedule": "0 0 * * *" },
     { "path": "/api/iec/cron", "schedule": "30 13 * * *" },
-    { "path": "/api/iec/cron", "schedule": "0 15 * * *" },
-    { "path": "/api/iec/cron", "schedule": "0 16 * * *" }
+    { "path": "/api/iec/cron", "schedule": "0 15 * * *" }
   ]
 }

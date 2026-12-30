@@ -10,9 +10,12 @@ export type IecMessageKey =
   | "expressConfirmation"
   | "iecConfirmation"
   | "reminder"
+  | "reminderMorning"
   | "hireConfirmation"
   | "startReminder"
-  | "startDayReminder";
+  | "startDayReminder"
+  | "notSelected"
+  | "interviewNoShow";
 
 export type IecMessageSendStatus = "not_sent" | "queued" | "sent" | "failed";
 
@@ -82,6 +85,7 @@ export type IecCandidate = {
   lastReplyAt: string | null;
   startConfirmed: boolean;
   hiredAt: string | null;
+  lastAutomatedAt: string | null;
   activity: IecActivity[];
   createdAt: string;
   updatedAt: string;
@@ -90,11 +94,15 @@ export type IecCandidate = {
 export type IecInfo = {
   company: string;
   companyNote: string;
+  roles: string;
   interviewAddress: string;
   interviewDays: string;
   typicalTimes: string;
+  interviewFlow: string;
   interviewContacts: string;
   dressCode: string;
+  dressOk: string;
+  dressNotOk: string;
   candidatePrep: string;
   expressPrep: string;
   payNotes: string;

@@ -3,6 +3,8 @@ import type { IecCandidate, IecMessageKey } from "./iecTypes";
 
 export type TextingMode = "off" | "test" | "live";
 
+export const AUTO_SEND_GAP_MS = 4 * 60 * 60 * 1000;
+
 export function textingEnabled(): boolean {
   return process.env.IEC_TEXTING_ENABLED?.trim().toLowerCase() === "true";
 }
@@ -26,17 +28,14 @@ export function phoenixHourMinute(now: Date): { hour: number; minute: number } {
   };
 }
 
+export function phoenixWeekday(now: Date): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "America/Phoenix", weekday: "short" }).format(now);
+}
+
 /** Event-triggered texts go out from 8:00 AM up to but not including 9:00 PM Arizona time. */
 export function inQuietHours(now: Date): boolean {
   const { hour } = phoenixHourMinute(now);
   return hour < 8 || hour >= 21;
-}
-
-export function reminderDayWord(interviewDate: string | null, today: string): string {
-  if (!interviewDate) return "—";
-  if (interviewDate === today) return "Today";
-  if (interviewDate === addDays(today, 1)) return "Tomorrow";
-  return interviewDate;
 }
 
 export function parseReplyIntent(text: string): "yes" | "no" | "other" {
@@ -52,22 +51,19 @@ export function destinationPhone(candidatePhone: string, candidateName: string):
   return { to: test, prefix: `[TEST for ${candidateName}] ` };
 }
 
-export function eventMessagesDue(
-  before: IecCandidate | null,
-  after: IecCandidate,
-): IecMessageKey[] {
+export function automatedSendBlocked(candidate: IecCandidate, now: Date, yesTriggered = false): boolean {
+  if (yesTriggered) return false;
+  if (!candidate.lastAutomatedAt) return false;
+  return now.getTime() - Date.parse(candidate.lastAutomatedAt) < AUTO_SEND_GAP_MS;
+}
+
+export function eventMessagesDue(before: IecCandidate | null, after: IecCandidate): IecMessageKey[] {
   const due: IecMessageKey[] = [];
   if (after.expressInterviewDate && after.expressInterviewTime && after.messages.expressConfirmation.status !== "sent") {
     due.push("expressConfirmation");
   }
   const iecReady = Boolean(after.iecInterviewDate && after.iecInterviewTime);
-  const iecChanged =
-    Boolean(before) &&
-    (before?.iecInterviewDate !== after.iecInterviewDate || before?.iecInterviewTime !== after.iecInterviewTime);
   if (iecReady && after.messages.iecConfirmation.status !== "sent") due.push("iecConfirmation");
-  if (iecReady && iecChanged && after.messages.iecConfirmation.status === "sent") {
-    // Date changed after a send: staff must hit Resend. Do not auto-send again.
-  }
   if (
     after.outcome === "hired" &&
     after.hireDetails?.startDate &&
@@ -76,57 +72,65 @@ export function eventMessagesDue(
   ) {
     due.push("hireConfirmation");
   }
+  void before;
   return due;
 }
 
 export function cronMessagesDue(candidate: IecCandidate, now: Date): IecMessageKey[] {
   const today = formatPhoenixISODate(now);
+  const tomorrow = addDays(today, 1);
   const { hour, minute } = phoenixHourMinute(now);
   const due: IecMessageKey[] = [];
   const queued = (Object.keys(candidate.messages) as IecMessageKey[]).filter(
-    (key) => candidate.messages[key].status === "queued",
+    (key) => candidate.messages[key]?.status === "queued",
   );
-  if (hour > 8 || (hour === 8 && minute >= 0)) due.push(...queued);
+  if (hour >= 8 && hour < 21) due.push(...queued);
+
+  const interviewOpen =
+    candidate.outcome === "pending" && candidate.confirmationStatus !== "declined" && candidate.confirmationStatus !== "confirmed";
+
+  if (hour === 17 && minute < 15) {
+    if (candidate.iecInterviewDate === tomorrow && interviewOpen && candidate.messages.reminder.status !== "sent") {
+      due.push("reminder");
+    }
+    if (
+      candidate.outcome === "hired" &&
+      candidate.hireDetails?.startDate === tomorrow &&
+      !candidate.startConfirmed &&
+      candidate.messages.startReminder.status !== "sent"
+    ) {
+      due.push("startReminder");
+    }
+  }
+
+  if (hour === 8 && minute < 15) {
+    if (candidate.iecInterviewDate === today && interviewOpen && candidate.messages.reminderMorning.status !== "sent") {
+      due.push("reminderMorning");
+    }
+  }
 
   if (hour === 6 && minute >= 30 && minute < 45) {
     if (
       candidate.outcome === "hired" &&
       candidate.hireDetails?.startDate === today &&
+      !candidate.startConfirmed &&
+      candidate.messages.startReminder.status === "sent" &&
       candidate.messages.startDayReminder.status !== "sent"
     ) {
       due.push("startDayReminder");
     }
   }
 
-  if (hour === 9 && minute < 15) {
-    const tomorrow = addDays(today, 1);
-    if (
-      candidate.iecInterviewDate === tomorrow &&
-      candidate.outcome === "pending" &&
-      candidate.confirmationStatus !== "declined" &&
-      candidate.messages.reminder.status !== "sent"
-    ) {
-      due.push("reminder");
-    }
-    if (
-      candidate.outcome === "hired" &&
-      candidate.hireDetails?.startDate === tomorrow &&
-      candidate.messages.startReminder.status !== "sent"
-    ) {
-      due.push("startReminder");
-    }
-  }
   return [...new Set(due)];
 }
 
 export function nextPendingReplyStage(candidate: IecCandidate): "interview" | "hire" | null {
-  if (candidate.messages.hireConfirmation.status === "sent" && !candidate.startConfirmed) return "hire";
   if (
-    candidate.messages.iecConfirmation.status === "sent" ||
-    candidate.messages.reminder.status === "sent" ||
-    candidate.messages.expressConfirmation.status === "sent"
+    (candidate.messages.hireConfirmation.status === "sent" || candidate.messages.startReminder.status === "sent") &&
+    !candidate.startConfirmed
   ) {
-    if (candidate.confirmationStatus === "pending") return "interview";
+    return "hire";
   }
-  return candidate.confirmationStatus === "pending" ? "interview" : null;
+  if (candidate.confirmationStatus === "pending") return "interview";
+  return null;
 }

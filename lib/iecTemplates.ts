@@ -1,203 +1,146 @@
-import { DEFAULT_IEC_INFO } from "./iecInfo";
-import { EXPRESS_IEC_OFFICES, positionLabel } from "./iecOffices";
-import { reminderDayWord } from "./iecTexting";
-import { formatPhoenixISODate } from "./time";
-import type { IecCandidate, IecInfo, IecMessageKey, IecPositionType } from "./iecTypes";
+import { DEFAULT_IEC_INFO, IEC_PUBLIC_URL } from "./iecInfo";
+import type { IecCandidate, IecInfo, IecMessageKey } from "./iecTypes";
 
-/**
- * Mesa office wording for IEC interview texts.
- * Addresses, dress code, hours, and pay notes come from the editable IEC info record.
- *
- * Tokens:
- * {expressOfficeBlock} {expressDate} {expressTime} {expressContact}
- * {recruiter} {expressOfficeName}
- * {iecAddress} {iecDate} {iecTime} {dressCode} {iecContact} {collectionsLine}
- * {dayWord} {position} {startDay} {startDate} {startTime} {arriveBy}
- * {startContact} {hours} {pay}
- */
+export const IEC_SMS_LIMIT = 160;
+
+/** GSM-7 basic set plus the extension characters that still fit one segment when counted as two. */
+const GSM_BASIC =
+  "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+const GSM_EXT = "^{}\\[~]|€";
+
 export const IEC_MESSAGE_TEMPLATES: Record<IecMessageKey, string> = {
-  expressConfirmation: `{expressOfficeBlock}
-
-Your interview is booked for {expressDate} at {expressTime}.
-Please bring two forms of valid ID or Passport (they cannot be expired).
-Ensure all onboarding documents are completed prior to your interview as well.
-
-Ask for {expressContact}.
-Please reply YES to confirm.
-
-Thank you,
-{recruiter} @ {expressOfficeName}`,
-
-  iecConfirmation: `GROUP INTERVIEW CONFIRMATION!!
-Company: International Education Corporation
-Address: {iecAddress}
-
-Time: {iecDate} at {iecTime} DO NOT BE LATE!!!
-Dress Code: {dressCode}
-{collectionsLine}
-Please ask for {iecContact} when you arrive.
-
-PLEASE CONFIRM YOU HAVE RECEIVED THIS AND GOOD LUCK!!`,
-
-  reminder: `GROUP INTERVIEW REMINDER!!
-Company: International Education Corporation
-Address: {iecAddress}
-
-Time: {dayWord}, {iecDate} at {iecTime} DO NOT BE LATE!!!
-Dress Code: {dressCode}
-
-Please ask for {iecContact} when you arrive.
-
-Please reply YES to confirm you will be there!`,
-
-  hireConfirmation: `Congratulations, you have been selected for the {position} position! You're all set to start on {startDay}, {startDate} @ {startTime}.
-PLEASE BE THERE BY {arriveBy}.
-Please ask for {startContact}!
-IEC: {startAddress}
-Hours: {hours}
-Pay: {pay}
-
-Timekeeping: Please download the Express Jobs app to enter your hours every week (login: your email address), click on My Jobs, Hours, then enter and save your hours. SUBMIT by Monday at 5pm for the prior week.
-*Please note* Attendance is monitored very closely during the first 60 days.
-Attire: Business casual
-Please reply to let us know you accept the position. Any questions, don't hesitate to reach out. Congrats again! :)`,
-
-  startReminder: `Reminder!! You're all set to start on {startDay}, {startDate} @ {startTime}. Please ask for {startContact}! IEC: {startAddress} Hours: {hours}. Please be sure you're there 10-15 minutes early. Please reply YES to confirm!`,
-
-  startDayReminder: `You're all set to start Today, {startDate} @ {startTime}. Please ask for {startContact}! IEC: {startAddress} Hours: {hours}. Please be sure you're there 10-15 minutes early.`,
+  expressConfirmation:
+    "Hi {first}, Express here! Your interview with us is {expressDay} {expressDate} at {expressTime}, 849 N Dobson Rd #107 Mesa. Bring 2 forms of ID. Reply YES to confirm",
+  iecConfirmation:
+    "Hi {first}, IEC group interview {iecDay} {iecDate} at {iecTime}. Ask for Nicole. Info: {link} Reply YES to confirm",
+  reminder:
+    "Hi {first}, reminder: IEC group interview tomorrow {iecTime}, 1352 W Southern Ave Ste 1 (black door). Arrive 15 min early. Reply YES to confirm",
+  reminderMorning:
+    "Hi {first}, reminder: IEC group interview today {iecTime}, 1352 W Southern Ave Ste 1 (black door). Arrive 15 min early. Reply YES to confirm",
+  hireConfirmation:
+    "Congrats {first}! IEC selected you. Start {startDate}, arrive 7:45, ask for Brittney. Info: {link} Reply YES",
+  startReminder:
+    "Hi {first}, see you tomorrow! IEC start 8 AM, arrive by 7:45, ask for Brittney. 1352 W Southern Ave Ste 1. Reply YES to confirm",
+  startDayReminder:
+    "Good morning {first}! Today's your first day at IEC. Arrive by 7:45, ask for Brittney. Reply YES when you're on your way",
+  notSelected:
+    "Hi {first}, thanks for interviewing with IEC. They went with other candidates this time, but we have more openings. Reply if you'd like to hear about them",
+  interviewNoShow:
+    "Hi {first}, we missed you at the IEC interview today. Reply if you'd still like to be considered for a future group",
 };
-
-export const IEC_COLLECTIONS_LINE =
-  "This will be an interview for the collections position working with an online university call center.";
 
 export const IEC_MESSAGE_LABELS: Record<IecMessageKey, string> = {
   expressConfirmation: "Express interview confirmation",
   iecConfirmation: "IEC interview confirmation",
-  reminder: "Morning-before / day-of reminder",
+  reminder: "Evening-before reminder",
+  reminderMorning: "Morning-of reminder",
   hireConfirmation: "Hire / start confirmation",
-  startReminder: "Start reminder (day before)",
-  startDayReminder: "Start reminder (morning of)",
+  startReminder: "Start reminder (Sunday evening)",
+  startDayReminder: "Start reminder (morning of, if unconfirmed)",
+  notSelected: "Not selected (manual)",
+  interviewNoShow: "Interview no-show (manual)",
 };
 
 export const IEC_MESSAGE_KEYS: IecMessageKey[] = [
   "expressConfirmation",
   "iecConfirmation",
   "reminder",
+  "reminderMorning",
   "hireConfirmation",
   "startReminder",
   "startDayReminder",
+  "notSelected",
+  "interviewNoShow",
 ];
 
-function dash(value: string | null | undefined): string {
-  const trimmed = value?.trim() ?? "";
-  return trimmed || "—";
+export function gsm7Length(text: string): number | null {
+  let length = 0;
+  for (const char of text) {
+    if (GSM_BASIC.includes(char)) length += 1;
+    else if (GSM_EXT.includes(char)) length += 2;
+    else return null;
+  }
+  return length;
 }
 
-function prettyDay(iso: string | null): string {
-  if (!iso) return "—";
-  const [year, month, day] = iso.split("-").map(Number);
-  if (!year || !month || !day) return iso;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day)));
+export function assertOneSegment(text: string): string {
+  const length = gsm7Length(text);
+  if (length == null) throw new Error("IEC texts must use plain GSM-7 characters, with no emoji.");
+  if (length > IEC_SMS_LIMIT) throw new Error(`IEC text is ${length} characters; the limit is ${IEC_SMS_LIMIT}.`);
+  if (/\bcall\b/i.test(text) && /\boffice\b/i.test(text)) {
+    throw new Error("IEC texts must not tell the candidate to call the office.");
+  }
+  if (/\+?\d[\d\s().-]{8,}\d/.test(text)) throw new Error("IEC texts must not include a phone number.");
+  return text;
 }
 
-function weekdayName(iso: string | null): string {
-  if (!iso) return "—";
+function greetingName(firstName: string): string {
+  const trimmed = firstName.trim();
+  return trimmed || "there";
+}
+
+function shortDay(iso: string | null): string {
+  if (!iso) return "";
   const [year, month, day] = iso.split("-").map(Number);
-  if (!year || !month || !day) return "—";
-  return new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(
+  return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(
     new Date(Date.UTC(year, month - 1, day)),
   );
 }
 
-function prettyTime(value: string | null): string {
-  if (!value) return "—";
+function shortDate(iso: string | null): string {
+  if (!iso) return "";
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function shortTime(value: string | null): string {
+  if (!value) return "";
   const match = /^(\d{2}):(\d{2})$/.exec(value);
   if (!match) return value;
   const hours = Number(match[1]);
   const minutes = match[2];
   const suffix = hours >= 12 ? "PM" : "AM";
   const hour12 = hours % 12 || 12;
-  return minutes === "00" ? `${hour12}${suffix}` : `${hour12}:${minutes} ${suffix}`;
+  return minutes === "00" ? `${hour12} ${suffix}` : `${hour12}:${minutes} ${suffix}`;
 }
 
-export function iecTemplateValues(
-  candidate: IecCandidate,
-  recruiterName: string,
-  info: IecInfo = DEFAULT_IEC_INFO,
-  now = new Date(),
-): Record<string, string> {
+export function iecTemplateValues(candidate: IecCandidate): Record<string, string> {
   const hire = candidate.hireDetails;
-  const office = EXPRESS_IEC_OFFICES[candidate.office];
-  const positionType = (candidate.positionType ?? "other") as IecPositionType;
-  const today = formatPhoenixISODate(now);
-  const mesaBlock = [
-    "Express Employment Professionals",
-    info.expressMesaAddress,
-    info.expressMesaNote ? `(${info.expressMesaNote.replace(/^\(|\)$/g, "")})` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
   return {
-    firstName: candidate.firstName,
-    lastName: candidate.lastName,
-    expressOfficeBlock: candidate.office === "mesa" ? mesaBlock : expressOfficeBlockFallback(candidate.office),
-    expressOfficeName: office.signoffOffice,
-    expressDate: prettyDay(candidate.expressInterviewDate),
-    expressTime: prettyTime(candidate.expressInterviewTime),
-    expressContact: dash(candidate.expressContact || recruiterName),
-    recruiter: dash(recruiterName),
-    iecAddress: info.interviewAddress,
-    iecDate: prettyDay(candidate.iecInterviewDate),
-    iecTime: prettyTime(candidate.iecInterviewTime),
-    dressCode: dash(candidate.dressCode || info.dressCode),
-    iecContact: dash(candidate.iecContact),
-    collectionsLine: positionType === "collections" ? `\n${IEC_COLLECTIONS_LINE}\n` : "",
-    dayWord: reminderDayWord(candidate.iecInterviewDate, today),
-    startAddress: info.startAddress,
-    position: dash(candidate.position || positionLabel(positionType)),
-    startDay: weekdayName(hire?.startDate || null),
-    startDate: prettyDay(hire?.startDate || null),
-    startTime: prettyTime(hire?.startTime || null),
-    arriveBy: dash(hire?.arriveBy),
-    startContact: dash(hire?.startContact || hire?.reportToContact),
-    hours: dash(hire?.hours || hire?.shift || info.schedule),
-    pay: dash(hire?.payRate || candidate.payRate),
+    first: greetingName(candidate.firstName),
+    expressDay: shortDay(candidate.expressInterviewDate),
+    expressDate: shortDate(candidate.expressInterviewDate),
+    expressTime: shortTime(candidate.expressInterviewTime),
+    iecDay: shortDay(candidate.iecInterviewDate),
+    iecDate: shortDate(candidate.iecInterviewDate),
+    iecTime: shortTime(candidate.iecInterviewTime),
+    startDate: shortDate(hire?.startDate || null) || "TBD",
+    link: IEC_PUBLIC_URL,
   };
 }
 
-function expressOfficeBlockFallback(office: IecCandidate["office"]): string {
-  const info = EXPRESS_IEC_OFFICES[office];
-  const lines = ["Express Employment Professionals"];
-  if (info.address) lines.push(info.address);
-  else lines.push("TODO: add this office's street address");
-  if (info.addressNote) lines.push(info.addressNote);
-  return lines.join("\n");
-}
-
 export function renderIecTemplate(template: string, values: Record<string, string>): string {
-  return template
-    .replace(/\{([a-zA-Z]+)\}/g, (_, key: string) => values[key] ?? `{${key}}`)
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  return template.replace(/\{([a-zA-Z]+)\}/g, (_, key: string) => values[key] ?? `{${key}}`).trim();
 }
 
 export function previewIecMessages(
   candidate: IecCandidate,
-  recruiterName: string,
-  info: IecInfo = DEFAULT_IEC_INFO,
-  now = new Date(),
+  _recruiterName = "",
+  _info: IecInfo = DEFAULT_IEC_INFO,
+  _now = new Date(),
 ): Record<IecMessageKey, string> {
-  const values = iecTemplateValues(candidate, recruiterName, info, now);
-  return {
-    expressConfirmation: renderIecTemplate(IEC_MESSAGE_TEMPLATES.expressConfirmation, values),
-    iecConfirmation: renderIecTemplate(IEC_MESSAGE_TEMPLATES.iecConfirmation, values),
-    reminder: renderIecTemplate(IEC_MESSAGE_TEMPLATES.reminder, values),
-    hireConfirmation: renderIecTemplate(IEC_MESSAGE_TEMPLATES.hireConfirmation, values),
-    startReminder: renderIecTemplate(IEC_MESSAGE_TEMPLATES.startReminder, values),
-    startDayReminder: renderIecTemplate(IEC_MESSAGE_TEMPLATES.startDayReminder, values),
-  };
+  void _recruiterName;
+  void _info;
+  void _now;
+  const values = iecTemplateValues(candidate);
+  const rendered = {} as Record<IecMessageKey, string>;
+  for (const key of IEC_MESSAGE_KEYS) {
+    rendered[key] = renderIecTemplate(IEC_MESSAGE_TEMPLATES[key], values);
+  }
+  return rendered;
 }

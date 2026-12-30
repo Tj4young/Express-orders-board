@@ -1152,7 +1152,11 @@ function CandidateDetail({
             {error}
           </p>
         )}
-        {IEC_MESSAGE_KEYS.map((key) => {
+        {IEC_MESSAGE_KEYS.filter((key) => {
+          if (key === "notSelected") return outcome === "not_selected";
+          if (key === "interviewNoShow") return outcome === "no_show";
+          return true;
+        }).map((key) => {
           const status = candidate.messages[key] ?? {
             status: "not_sent" as const,
             at: null,

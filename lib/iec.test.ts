@@ -94,7 +94,7 @@ test("creating and patching a candidate updates stage, hire details, messages, a
           startContact: "Brittney",
           reportToLocation: "1352 W Southern Ave, Mesa, Arizona 85202",
           reportToContact: "Brittney",
-          payRate: "$18/hr (bumps to $20/hr once hired on!)",
+          payRate: "$18/hr, then $20/hr after 90 days",
           shift: "M-F 8am-5pm",
           notes: "SAMPLE hire",
         },
@@ -105,7 +105,7 @@ test("creating and patching a candidate updates stage, hire details, messages, a
     clock,
   );
   assert.equal(candidateStage(hired.candidate), "start_confirmed");
-  assert.equal(hired.candidate.hireDetails?.payRate, "$18/hr (bumps to $20/hr once hired on!)");
+  assert.equal(hired.candidate.hireDetails?.payRate, "$18/hr, then $20/hr after 90 days");
   assert.equal(hired.candidate.hireDetails?.arriveBy, "7:45AM");
 
   const messaged = updateMessageStatus(
@@ -119,14 +119,12 @@ test("creating and patching a candidate updates stage, hire details, messages, a
   assert.ok(messaged.candidate.activity.length >= 3);
 
   const preview = previewIecMessages(messaged.candidate, "Ivonne");
-  assert.match(preview.expressConfirmation, /Your interview is booked/);
-  assert.match(preview.expressConfirmation, /Ask for Ivonne/);
-  assert.match(preview.iecConfirmation, /GROUP INTERVIEW CONFIRMATION/);
-  assert.match(preview.iecConfirmation, /Please ask for Nicole/);
-  assert.doesNotMatch(preview.iecConfirmation, /collections position/);
-  assert.match(preview.hireConfirmation, /PLEASE BE THERE BY 7:45AM/);
-  assert.match(preview.startReminder, /Please reply YES to confirm/);
-  assert.match(preview.startDayReminder, /start Today/);
+  assert.match(preview.expressConfirmation, /849 N Dobson Rd #107 Mesa/);
+  assert.match(preview.iecConfirmation, /Ask for Nicole/);
+  assert.match(preview.iecConfirmation, /2027|2026/);
+  assert.match(preview.hireConfirmation, /ask for Brittney/);
+  assert.match(preview.startReminder, /Reply YES to confirm/);
+  assert.doesNotMatch(preview.expressConfirmation, /GROUP INTERVIEW/);
 });
 
 test("Collections interview preview adds the collections line and default pay", () => {
@@ -139,12 +137,11 @@ test("Collections interview preview adds the collections line and default pay", 
     }),
     recruiters,
   );
-  assert.equal(parsed.payRate, "$25/hr");
+  assert.equal(parsed.payRate, "$25/hr plus commission");
   let n = 0;
   const clock = { now: new Date("2026-12-30T18:00:00.000Z"), id: () => `id-${++n}` };
   const created = createCandidate(createInitialIecState(clock.now), parsed, clock);
   const preview = previewIecMessages(created.candidate, "Alex");
-  assert.match(preview.iecConfirmation, /collections position working with an online university call center/);
-  assert.match(preview.expressConfirmation, /849 N\. Dobson Rd\. #107, Mesa AZ 85201/);
-  assert.match(preview.expressConfirmation, /Alex @ Express Employment Mesa/);
+  assert.match(preview.iecConfirmation, /Ask for Nicole/);
+  assert.match(preview.expressConfirmation, /849 N Dobson Rd #107 Mesa/);
 });

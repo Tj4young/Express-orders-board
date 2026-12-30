@@ -22,6 +22,7 @@ export async function POST(request: Request, context: Context) {
     const saved = await sendCandidateMessage(candidate, body.message as IecMessageKey, {
       resend: body.resend === true,
       ignoreQuietHours: true,
+      automated: false,
     });
     return ok({ candidate: saved });
   } catch (error) {

@@ -71,10 +71,15 @@ export const IEC_MESSAGE_KEYS: IecMessageKey[] = [
   "expressConfirmation",
   "iecConfirmation",
   "reminder",
+  "reminderMorning",
   "hireConfirmation",
   "startReminder",
   "startDayReminder",
+  "notSelected",
+  "interviewNoShow",
 ];
+
+export const IEC_MANUAL_MESSAGE_KEYS: IecMessageKey[] = ["notSelected", "interviewNoShow"];
 
 const CONFIRMATIONS: IecConfirmationStatus[] = ["pending", "confirmed", "declined"];
 const OUTCOMES: IecOutcome[] = ["pending", "hired", "not_selected", "no_show", "withdrew"];
@@ -95,9 +100,12 @@ export function emptyMessages(): Record<IecMessageKey, IecMessageStatus> {
     expressConfirmation: emptyMessageStatus(),
     iecConfirmation: emptyMessageStatus(),
     reminder: emptyMessageStatus(),
+    reminderMorning: emptyMessageStatus(),
     hireConfirmation: emptyMessageStatus(),
     startReminder: emptyMessageStatus(),
     startDayReminder: emptyMessageStatus(),
+    notSelected: emptyMessageStatus(),
+    interviewNoShow: emptyMessageStatus(),
   };
 }
 
@@ -462,6 +470,7 @@ export function createCandidate(
     lastReplyAt: null,
     startConfirmed: false,
     hiredAt: null,
+    lastAutomatedAt: null,
     activity: [{ id: clock.id(), at: now, summary: `Added ${candidateName(input)}.` }],
     createdAt: now,
     updatedAt: now,
@@ -544,7 +553,7 @@ export function recordMessageSend(
   state: IecPipelineState,
   id: string,
   message: IecMessageKey,
-  result: { status: IecMessageSendStatus; whippyMessageId?: string | null; error?: string | null },
+  result: { status: IecMessageSendStatus; whippyMessageId?: string | null; error?: string | null; automated?: boolean },
   clock: Clock,
 ): { state: IecPipelineState; candidate: IecCandidate } {
   const current = state.candidates.find((item) => item.id === id);
@@ -562,6 +571,7 @@ export function recordMessageSend(
         error: result.error ?? null,
       },
     },
+    lastAutomatedAt: result.automated && result.status === "sent" ? clock.now.toISOString() : current.lastAutomatedAt,
     updatedAt: clock.now.toISOString(),
     activity: pushActivity(current, clock, `${message} ${result.status.replace("_", " ")}.`),
   };
@@ -734,6 +744,7 @@ export function normalizeIecState(raw: unknown): IecPipelineState {
           lastReplyAt: typeof row.lastReplyAt === "string" ? row.lastReplyAt : null,
           startConfirmed: row.startConfirmed === true,
           hiredAt: typeof row.hiredAt === "string" ? row.hiredAt : null,
+          lastAutomatedAt: typeof row.lastAutomatedAt === "string" ? row.lastAutomatedAt : null,
           activity: Array.isArray(row.activity) ? row.activity : [],
           createdAt: typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString(),
           updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : new Date().toISOString(),

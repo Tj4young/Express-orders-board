@@ -48,10 +48,10 @@ export const IEC_POSITION_TYPES: { id: IecPositionType; label: string }[] = [
 ];
 
 export const IEC_DEFAULT_PAY: Record<IecPositionType, string> = {
-  gen_csr: "$18/hr (bumps to $20/hr once hired on!)",
-  admissions: "$18/hr (bumps to $20/hr once hired on!)",
-  financial_aid: "$18/hr (bumps to $20/hr once hired on!)",
-  collections: "$25/hr",
+  gen_csr: "$18/hr, then $20/hr after 90 days",
+  admissions: "$18/hr, then $20/hr after 90 days",
+  financial_aid: "$18/hr, then $20/hr after 90 days",
+  collections: "$25/hr plus commission",
   other: "",
 };
 
@@ -60,7 +60,7 @@ export const IEC_START_CONTACTS = ["Brittney", "Nicole"];
 export const IEC_DEFAULT_DRESS_CODE = "BUSINESS CASUAL";
 export const IEC_DEFAULT_START_TIME = "08:00";
 export const IEC_DEFAULT_ARRIVE_BY = "7:45AM";
-export const IEC_DEFAULT_HOURS = "M-F 8am-5pm";
+export const IEC_DEFAULT_HOURS = "M-F, 8-hour shifts between 8 AM and 8 PM";
 
 export function positionLabel(type: IecPositionType, custom = ""): string {
   if (type === "other") return custom.trim() || "Other";

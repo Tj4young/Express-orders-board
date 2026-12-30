@@ -1,11 +1,12 @@
 import "server-only";
 
 import { BoardError } from "./board";
-import { candidateName } from "./iec";
+import { candidateName, IEC_MANUAL_MESSAGE_KEYS } from "./iec";
 import { readIecInfo } from "./iecInfoStore";
 import { getIecRepository } from "./iecStore";
-import { previewIecMessages } from "./iecTemplates";
+import { assertOneSegment, previewIecMessages } from "./iecTemplates";
 import {
+  automatedSendBlocked,
   cronMessagesDue,
   destinationPhone,
   eventMessagesDue,
@@ -23,21 +24,34 @@ async function recruiterName(candidate: IecCandidate): Promise<string> {
   return board.recruiters.find((person) => person.id === candidate.recruiterId)?.name ?? "";
 }
 
+function assertManualAllowed(candidate: IecCandidate, message: IecMessageKey) {
+  if (message === "notSelected" && candidate.outcome !== "not_selected") {
+    throw new BoardError("Mark the candidate Not selected before sending that text.");
+  }
+  if (message === "interviewNoShow" && candidate.outcome !== "no_show") {
+    throw new BoardError("Mark the candidate No-show before sending that text.");
+  }
+}
+
 export async function sendCandidateMessage(
   candidate: IecCandidate,
   message: IecMessageKey,
-  options: { resend?: boolean; ignoreQuietHours?: boolean; now?: Date } = {},
+  options: { resend?: boolean; ignoreQuietHours?: boolean; automated?: boolean; yesTriggered?: boolean; now?: Date } = {},
 ): Promise<IecCandidate> {
   if (!textingEnabled()) throw new BoardError("IEC texting is off. Set IEC_TEXTING_ENABLED=true to send.", 409);
+  if (IEC_MANUAL_MESSAGE_KEYS.includes(message) && options.automated) return candidate;
+  assertManualAllowed(candidate, message);
   const current = candidate.messages[message];
-  if (current.status === "sent" && !options.resend && !current.needsResend) {
-    return candidate;
-  }
-  if (current.status === "sent" && current.needsResend && !options.resend) {
-    return candidate;
-  }
+  if (current.status === "sent" && !options.resend && !current.needsResend) return candidate;
+  if (current.status === "sent" && current.needsResend && !options.resend) return candidate;
+
   const now = options.now ?? new Date();
   const repo = getIecRepository();
+  const automated = options.automated !== false && !options.resend;
+  if (automated && automatedSendBlocked(candidate, now, options.yesTriggered)) {
+    const queued = await repo.recordSend(candidate.id, message, { status: "queued" });
+    return queued.candidate;
+  }
   if (!options.ignoreQuietHours && inQuietHours(now)) {
     const queued = await repo.recordSend(candidate.id, message, { status: "queued" });
     return queued.candidate;
@@ -47,16 +61,23 @@ export async function sendCandidateMessage(
   const name = candidateName(candidate);
   const previews = previewIecMessages(candidate, await recruiterName(candidate), info, now);
   const dest = destinationPhone(candidate.phone, name);
-  const body = `${dest.prefix}${previews[message]}`;
+  let body = `${dest.prefix}${previews[message]}`;
   try {
+    body = assertOneSegment(body);
     const client = createWhippyClient();
     const from = await resolveWhippyFromPhone(client);
     const sent = await client.sendSms({ from, to: dest.to, body });
-    const saved = await repo.recordSend(candidate.id, message, { status: "sent", whippyMessageId: sent.id });
+    const saved = await repo.recordSend(candidate.id, message, {
+      status: "sent",
+      whippyMessageId: sent.id,
+      automated,
+    });
     return saved.candidate;
   } catch (error) {
     const messageText = error instanceof Error ? error.message : "The text didn't send.";
+    if (!textingEnabled()) throw error;
     const saved = await repo.recordSend(candidate.id, message, { status: "failed", error: messageText });
+    if (options.automated === false) throw error instanceof BoardError ? error : new BoardError(messageText);
     return saved.candidate;
   }
 }
@@ -65,7 +86,7 @@ export async function sendDueEventMessages(before: IecCandidate | null, after: I
   if (!textingEnabled()) return after;
   let candidate = after;
   for (const message of eventMessagesDue(before, candidate)) {
-    candidate = await sendCandidateMessage(candidate, message);
+    candidate = await sendCandidateMessage(candidate, message, { automated: true });
   }
   return candidate;
 }
@@ -80,7 +101,12 @@ export async function runIecCron(now = new Date()): Promise<{ sent: number; queu
   for (const candidate of state.candidates) {
     let current = candidate;
     for (const message of cronMessagesDue(current, now)) {
-      current = await sendCandidateMessage(current, message, { ignoreQuietHours: true, now, resend: false });
+      current = await sendCandidateMessage(current, message, {
+        ignoreQuietHours: true,
+        automated: true,
+        now,
+        resend: false,
+      });
       const status = current.messages[message].status;
       if (status === "sent") sent += 1;
       else if (status === "queued") queued += 1;
