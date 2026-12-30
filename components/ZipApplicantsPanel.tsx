@@ -249,7 +249,7 @@ export function ZipApplicantsPanel({ office }: { office: OfficeId }) {
                   </button>
                 )}
                 <button
-                  className="btn btn-ghost"
+                  className="zip-not-fit"
                   type="button"
                   data-testid="zip-not-a-fit"
                   disabled={pendingId === applicant.id}

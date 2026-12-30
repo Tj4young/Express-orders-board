@@ -68,8 +68,35 @@
 .zip-status.is-new { background: #e8f3fb; color: var(--express-dark); }
 .zip-status.is-moved { background: #e8f7ee; color: var(--good); }
 .zip-status.is-fit { background: #fff1e8; color: var(--aging); }
-.zip-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.zip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
 .zip-actions .btn { min-height: 44px; }
+.zip-not-fit {
+  margin-left: auto;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #8b939c;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  min-height: 32px;
+}
+.zip-not-fit:hover,
+.zip-not-fit:focus-visible {
+  color: var(--slate);
+}
+.zip-not-fit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .zip-locked {
   background: white;
   border: 1px solid var(--line);
@@ -82,4 +109,5 @@
 @media (max-width: 640px) {
   .zip-toolbar .field { flex: 1 1 100%; }
   .zip-actions .btn { flex: 1 1 calc(50% - 8px); }
+  .zip-not-fit { margin-left: 0; flex: 1 1 100%; text-align: left; }
 }
